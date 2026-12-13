@@ -77,6 +77,11 @@ var googleDNSServers = []netip.Addr{
 }
 
 func (b *backend) updateTUN(rcfg *router.Config, dcfg *dns.OSConfig) error {
+	// Remember what Tailscale asked for, not the Surfshark-extended copy built
+	// below: the backend compares the next config with this one, and a mismatch
+	// rebuilds the VPN, which Tailscale sees as a network change and answers with
+	// yet another config, round and round.
+	askedR, askedD := rcfg, dcfg
 	b.logger.Logf("updateTUN: changed")
 	defer b.logger.Logf("updateTUN: finished")
 
@@ -270,8 +275,8 @@ func (b *backend) updateTUN(rcfg *router.Config, dcfg *dns.OSConfig) error {
 	b.devices.add(tunDev)
 	b.logger.Logf("updateTUN: added TUN device")
 
-	b.lastCfg = rcfg
-	b.lastDNSCfg = dcfg
+	b.lastCfg = askedR
+	b.lastDNSCfg = askedD
 	return nil
 }
 

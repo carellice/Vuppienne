@@ -336,6 +336,21 @@ class MainActivity : ComponentActivity() {
                 "tutto il resto da Surfshark. La rete di casa resta raggiungibile.",
             fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f),
         )
+        Focusable(RoundedCornerShape(12.dp), Color.Transparent, Color.Transparent, onClick = ::shareLog) {
+            Text("Condividi diagnostica", Modifier.padding(vertical = 8.dp), fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f))
+        }
+    }
+
+    /** This app's own log (the VPN engine writes there), to send when something does not work. */
+    private fun shareLog() = work {
+        val log = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-t", "4000", "--pid", android.os.Process.myPid().toString()))
+                .inputStream.bufferedReader().use { it.readText() }
+        }
+        val s = Vpn.state.value
+        val head = "Vuppienne ${packageManager.getPackageInfo(packageName, 0).versionName} · Android ${Build.VERSION.RELEASE}\n" +
+            "Tailscale: ${s.tailscale} · Surfshark: ${s.surfshark}\n\n"
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, head + log.takeLast(400_000)), "Diagnostica Vuppienne"))
     }
 
     @Composable
