@@ -2,6 +2,7 @@ package dev.vuppienne
 
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 import org.json.JSONArray
 
 /** Surfshark's server list and the WireGuard config built from a private key, for manual setup. */
@@ -42,6 +43,13 @@ object Surfshark {
 
     fun keyOf(conf: String?): String? = conf?.let { Regex("""(?im)^\s*PrivateKey\s*=\s*(\S+)""").find(it)?.groupValues?.get(1) }
     fun hostOf(conf: String?): String? = conf?.let { Regex("""(?im)^\s*Endpoint\s*=\s*([^:\s]+)""").find(it)?.groupValues?.get(1) }
+
+    /** "🇮🇹 Italia" from a server host like it-mil.prod.surfshark.com (Surfshark writes the UK as uk). */
+    fun country(host: String?): String? {
+        val code = host?.substringBefore('-')?.uppercase()?.takeIf { it.length == 2 }?.let { if (it == "UK") "GB" else it } ?: return null
+        val name = Locale("", code).getDisplayCountry(Locale.ITALIAN).takeIf { it.isNotBlank() && it != code } ?: return null
+        return "${flag(code)} $name"
+    }
 
     private fun flag(code: String) = if (code.length == 2) code.uppercase().map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }.joinToString("") else "🌐"
 }

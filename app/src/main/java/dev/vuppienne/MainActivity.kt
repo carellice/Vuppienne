@@ -120,6 +120,8 @@ class MainActivity : ComponentActivity() {
     private var importing by mutableStateOf(false)
     private var showLogin by mutableStateOf(false)
     private var hasConf by mutableStateOf(false)
+    /** Country of the saved Surfshark server, e.g. "🇮🇹 Italia". */
+    private var country by mutableStateOf<String?>(null)
     private var update by mutableStateOf<Updater.Release?>(null)
     /** The TV page to send this phone's setup to, from the TV's QR code. */
     private var sendTo by mutableStateOf<String?>(null)
@@ -137,6 +139,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         hasConf = Vpn.conf.exists()
+        if (hasConf) country = Surfshark.country(Surfshark.hostOf(Vpn.conf.readText()))
         if (Build.VERSION.SDK_INT >= 33 && !isTv) {
             registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
                 .launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -261,6 +264,7 @@ class MainActivity : ComponentActivity() {
     private fun save(text: String) = work {
         Vpn.saveConf(text)
         hasConf = true
+        country = Surfshark.country(Surfshark.hostOf(text))
         importing = false
         message = "Configurazione Surfshark salvata"
     }
@@ -372,7 +376,7 @@ class MainActivity : ComponentActivity() {
             VpnCard(
                 name = "Surfshark", icon = Icons.Rounded.Shield, a = Teal, b = Sky,
                 on = s.surfshark,
-                detail = if (!hasConf) "Tocca per importare la configurazione" else if (s.surfshark) "Traffico protetto" else "Spento",
+                detail = if (!hasConf) "Tocca per importare la configurazione" else if (s.surfshark) country?.let { "Connesso da $it" } ?: "Traffico protetto" else "Spento",
                 onClick = ::toggleSurfshark,
                 action = if (hasConf) "Cambia" else null,
                 onAction = { importing = true },

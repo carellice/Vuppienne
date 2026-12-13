@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -107,6 +108,15 @@ static class Vpn
 
     public static string? Saved(string pattern) =>
         HasSurfsharkConf ? Regex.Match(File.ReadAllText(ConfPath), pattern, RegexOptions.Multiline | RegexOptions.IgnoreCase) is { Success: true } m ? m.Groups[1].Value : null : null;
+
+    /// Country of the saved Surfshark server, from its host (it-mil.prod.surfshark.com; Surfshark writes the UK as uk).
+    public static string? Country()
+    {
+        var code = Saved(@"^\s*Endpoint\s*=\s*([a-z]{2})-")?.ToUpperInvariant();
+        if (code == null) return null;
+        try { return new RegionInfo(code == "UK" ? "GB" : code).DisplayName; }
+        catch (ArgumentException) { return null; }
+    }
 
     public static string SplitDefaultRoute(string conf) => Regex.Replace(
         Regex.Replace(conf, @"(?<![\d.])0\.0\.0\.0/0", "0.0.0.0/1, 128.0.0.0/1"),

@@ -69,7 +69,7 @@ public sealed partial class MainWindow : Window
         TailscaleGet.Visibility = Vpn.HasTailscale ? Visibility.Collapsed : Visibility.Visible;
         WireGuardGet.Visibility = Vpn.HasWireGuard ? Visibility.Collapsed : Visibility.Visible;
         TailscaleText.Text = !Vpn.HasTailscale ? "Non installato" : tailscale ? "Connesso alla tailnet" : "Spento";
-        SurfsharkText.Text = !Vpn.HasWireGuard ? "Serve WireGuard per Windows" : !Vpn.HasSurfsharkConf ? "Nessuna configurazione" : surfshark ? "Traffico protetto" : "Spento";
+        SurfsharkText.Text = !Vpn.HasWireGuard ? "Serve WireGuard per Windows" : !Vpn.HasSurfsharkConf ? "Nessuna configurazione" : surfshark ? (Vpn.Country() is string c ? $"Connesso da {c}" : "Traffico protetto") : "Spento";
 
         var (title, detail, top, bottom) = (tailscale, surfshark) switch
         {

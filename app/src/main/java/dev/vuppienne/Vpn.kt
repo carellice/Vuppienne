@@ -182,10 +182,13 @@ object Vpn {
         return out.toString()
     }
 
-    fun statusText(s: State): Pair<String, String> = when {
-        s.tailscaleOn && s.surfshark -> "Tutto acceso" to "Tailnet e traffico protetto insieme"
-        s.tailscaleOn -> "Tailscale attivo" to (s.ip?.let { "Connesso alla tailnet · $it" } ?: "Connessione alla tailnet…")
-        s.surfshark -> "Surfshark attivo" to "Il tuo traffico è protetto"
-        else -> "Disconnesso" to "Tocca il pulsante per accendere"
+    fun statusText(s: State): Pair<String, String> {
+        val country = if (s.surfshark) Surfshark.country(Surfshark.hostOf(runCatching { conf.readText() }.getOrNull())) else null
+        return when {
+            s.tailscaleOn && s.surfshark -> "Tutto acceso" to ("Tailnet e traffico protetto insieme" + (country?.let { " · $it" } ?: ""))
+            s.tailscaleOn -> "Tailscale attivo" to (s.ip?.let { "Connesso alla tailnet · $it" } ?: "Connessione alla tailnet…")
+            s.surfshark -> "Surfshark attivo" to (country?.let { "Connesso da $it" } ?: "Il tuo traffico è protetto")
+            else -> "Disconnesso" to "Tocca il pulsante per accendere"
+        }
     }
 }
