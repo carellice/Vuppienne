@@ -50,13 +50,13 @@ class ConfReceiver(private val onConf: (String) -> Unit) {
                     URLDecoder.decode(it.substringBefore("="), "UTF-8") to URLDecoder.decode(it.substringAfter("=", ""), "UTF-8")
                 }
                 val conf = confFrom(form)
-                if (conf == null) "200 OK" to PAGE.replace("{{body}}", "<p>Manca qualcosa: incolla la chiave e scegli il server, oppure il file .conf.</p>" + form())
+                if (conf == null) "200 OK" to PAGE.replace("{{body}}", "<p>Manca qualcosa: incolla la chiave e scegli il server, oppure il file .conf.</p>" + form(url.orEmpty()))
                 else {
                     onConf(conf)
                     "200 OK" to PAGE.replace("{{body}}", "<p>Inviato. Controlla lo schermo di Vuppienne.</p>")
                 }
             }
-            else -> "200 OK" to PAGE.replace("{{body}}", form())
+            else -> "200 OK" to PAGE.replace("{{body}}", form(url.orEmpty()))
         }
         val bytes = reply.second.toByteArray()
         socket.getOutputStream().apply {
@@ -87,13 +87,19 @@ class ConfReceiver(private val onConf: (String) -> Unit) {
 
         private fun html(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;")
 
-        private fun form(): String {
+        private fun form(url: String): String {
+            // Chrome opens Vuppienne on the phone, which asks before sending its Surfshark setup back to this page
+            val copy = "intent://send?to=${java.net.URLEncoder.encode(url, "UTF-8")}#Intent;scheme=vuppienne;package=dev.vuppienne;end"
+            val phone = """<h2>Usa i dati di questo telefono</h2>
+<p>Se su questo telefono hai già configurato Vuppienne, la TV prende la stessa configurazione Surfshark.</p>
+<a class="b" href="${html(copy)}">Copia dal telefono</a>
+<h2>Oppure inseriscili a mano</h2>"""
             val options = Surfshark.servers.joinToString("") { "<option value=\"${html(it.host)}\">${html(it.label)}</option>" }
             val manual = if (options.isEmpty()) "" else """<h2>Chiave privata</h2>
 <p>Su Surfshark: VPN → Configurazione manuale → WireGuard → genera una coppia di chiavi. Incolla la chiave privata e scegli il server.</p>
 <form method="post"><input name="key" placeholder="Chiave privata" autocomplete="off"><select name="server">$options</select><button>Invia</button></form>
 <h2>Oppure il file .conf</h2>"""
-            return manual + """<p>Scegli il file <b>.conf</b> di Surfshark (WireGuard) oppure incollalo qui sotto.</p>
+            return phone + manual + """<p>Scegli il file <b>.conf</b> di Surfshark (WireGuard) oppure incollalo qui sotto.</p>
 <input type="file" accept=".conf,text/plain" onchange="this.files[0].text().then(t=>document.getElementById('c').value=t)">
 <form method="post"><textarea id="c" name="conf" rows="10" placeholder="[Interface]..."></textarea><button>Invia</button></form>"""
         }
@@ -102,7 +108,7 @@ class ConfReceiver(private val onConf: (String) -> Unit) {
 <style>body{font-family:system-ui,sans-serif;background:#0b1020;color:#fff;max-width:560px;margin:auto;padding:24px}
 h2{font-size:18px;margin-top:28px}input,select{width:100%;box-sizing:border-box;margin:8px 0;padding:12px;background:#161c2e;color:#fff;border:1px solid #2a3350;border-radius:12px;font-size:16px}
 textarea{width:100%;box-sizing:border-box;margin:12px 0;background:#161c2e;color:#fff;border:1px solid #2a3350;border-radius:12px;padding:10px;font-family:monospace}
-button{width:100%;padding:14px;border:0;border-radius:14px;background:linear-gradient(135deg,#4a5cf7,#16c4b4);color:#fff;font-size:17px}</style>
+button,a.b{display:block;text-align:center;text-decoration:none;box-sizing:border-box;width:100%;padding:14px;border:0;border-radius:14px;background:linear-gradient(135deg,#4a5cf7,#16c4b4);color:#fff;font-size:17px}</style>
 </head><body><h1>Vuppienne</h1>{{body}}</body></html>"""
     }
 }

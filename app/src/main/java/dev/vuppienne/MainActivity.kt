@@ -120,6 +120,9 @@ class MainActivity : ComponentActivity() {
     private var importing by mutableStateOf(false)
     private var showLogin by mutableStateOf(false)
     private var hasConf by mutableStateOf(false)
+    private var update by mutableStateOf<Updater.Release?>(null)
+    /** The TV page to send this phone's setup to, from the TV's QR code. */
+    private var sendTo by mutableStateOf<String?>(null)
     private val isTv by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
 
     private var consent: CompletableDeferred<Boolean>? = null
@@ -139,6 +142,53 @@ class MainActivity : ComponentActivity() {
                 .launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent { MaterialTheme(colorScheme = darkColorScheme(background = Night, surface = Night)) { Screen() } }
+        openLink(intent)
+        lifecycleScope.launch { update = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Updater.check(version) } }.getOrNull() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openLink(intent)
+    }
+
+    private val version get() = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+
+    /** vuppienne://send?to=http://<tv>:<port>/<token>: only a TV page on the home network. */
+    private fun openLink(intent: Intent?) {
+        val data = intent?.data?.takeIf { it.scheme == "vuppienne" && it.host == "send" } ?: return
+        val to = data.getQueryParameter("to")?.let(Uri::parse)
+        val host = to?.host?.takeIf { to.scheme == "http" && Regex("""\d+\.\d+\.\d+\.\d+""").matches(it) }
+        sendTo = if (host != null && java.net.InetAddress.getByName(host).isSiteLocalAddress) data.getQueryParameter("to") else null
+        if (sendTo == null) message = "Codice non valido: deve venire da Vuppienne sulla TV, nella stessa rete"
+    }
+
+    /** Sends this phone's Surfshark setup to the TV's page (the same form the manual setup uses). */
+    private fun sendToTv(url: String) = work {
+        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val body = "conf=" + java.net.URLEncoder.encode(Vpn.conf.readText(), "UTF-8")
+            val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 10_000
+            conn.readTimeout = 15_000
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            conn.inputStream.bufferedReader().use { it.readText() }.contains("Inviato")
+        }
+        sendTo = null
+        message = if (ok) "Configurazione inviata alla TV" else "La TV non ha accettato la configurazione"
+    }
+
+    private fun installUpdate(release: Updater.Release) = work {
+        message = "Scarico la versione ${release.version}…"
+        val apk = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Updater.download(this@MainActivity, release) }
+        message = if (Updater.install(this, apk)) null else "Consenti a Vuppienne di installare app, poi premi di nuovo Aggiorna"
+    }
+
+    private fun checkUpdate() = work {
+        message = "Cerco aggiornamenti…"
+        update = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Updater.check(version) }
+        message = if (update == null) "Hai già l'ultima versione ($version)" else "Disponibile la versione ${update?.version}"
     }
 
     override fun onResume() {
@@ -232,7 +282,7 @@ class MainActivity : ComponentActivity() {
         Surface(Modifier.fillMaxSize(), color = Night) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top.copy(alpha = 0.28f), Night, Night)))) {
                 // on TV the remote must not wander behind an open dialog
-                if (!(isTv && (showLogin || importing))) BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+                if (!(isTv && (showLogin || importing || sendTo != null))) BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                     val wide = maxWidth > 720.dp
                     if (wide) {
                         Row(
@@ -266,6 +316,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (showLogin) LoginDialog(s)
                 if (importing) ImportDialog()
+                sendTo?.let { SendDialog(it) }
                 AnimatedVisibility(
                     visible = message != null,
                     modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(20.dp),
@@ -336,8 +387,14 @@ class MainActivity : ComponentActivity() {
                 "tutto il resto da Surfshark. La rete di casa resta raggiungibile.",
             fontSize = 12.sp, color = Color.White.copy(alpha = 0.45f),
         )
-        Focusable(RoundedCornerShape(12.dp), Color.Transparent, Color.Transparent, onClick = ::shareLog) {
-            Text("Condividi diagnostica", Modifier.padding(vertical = 8.dp), fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f))
+        update?.let { u -> Button("Aggiorna alla versione ${u.version}") { installUpdate(u) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Focusable(RoundedCornerShape(12.dp), Color.Transparent, Color.Transparent, onClick = ::shareLog) {
+                Text("Condividi diagnostica", Modifier.padding(vertical = 8.dp), fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f))
+            }
+            Focusable(RoundedCornerShape(12.dp), Color.Transparent, Color.Transparent, onClick = ::checkUpdate) {
+                Text("Cerca aggiornamenti · $version", Modifier.padding(vertical = 8.dp), fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f))
+            }
         }
     }
 
@@ -575,11 +632,28 @@ class MainActivity : ComponentActivity() {
             }
             receiver?.url?.let { url ->
                 Text(
-                    "Dal telefono, sulla stessa rete Wi-Fi: inquadra il codice e inserisci la chiave o invia il file da lì.",
+                    "Dal telefono, sulla stessa rete Wi-Fi: inquadra il codice e copia la configurazione di Vuppienne " +
+                        "del telefono, oppure inserisci la chiave o invia il file da lì.",
                     color = Color.White.copy(alpha = 0.7f), textAlign = TextAlign.Center,
                 )
                 Qr(url)
                 Text(url, color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp)
+            }
+        }
+    }
+
+    @Composable
+    private fun SendDialog(url: String) {
+        Dialog("Copia sulla TV", onClose = { sendTo = null }) {
+            if (!hasConf) {
+                Text("Su questo telefono Surfshark non è ancora configurato.", color = Color.White.copy(alpha = 0.7f), textAlign = TextAlign.Center)
+            } else {
+                Text(
+                    "La TV (${Uri.parse(url).host}) prende la configurazione Surfshark di questo telefono. " +
+                        "Tailscale invece si attiva sulla TV con il suo accesso.",
+                    color = Color.White.copy(alpha = 0.7f), textAlign = TextAlign.Center,
+                )
+                Button("Invia alla TV") { sendToTv(url) }
             }
         }
     }

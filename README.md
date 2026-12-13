@@ -41,6 +41,7 @@ Su Android il telefono diventa un nuovo dispositivo della tua tailnet: l'app Tai
    - **con la chiave:** incolla la chiave privata e scegli il server dall'elenco (l'elenco arriva da Surfshark, cerchi per paese o città);
    - **con il file:** scarica dal sito il file `.conf` del server e sceglilo;
    - **dal telefono** (comodo sulla TV): inquadra il codice QR con il telefono, sulla stessa rete Wi-Fi, e dalla pagina che si apre incolla la chiave e scegli il server, oppure invia il file.
+   - **copia dal telefono** (sulla TV): se Vuppienne è già configurato sul telefono, inquadra il codice QR e nella pagina tocca **Copia dal telefono**: Vuppienne sul telefono chiede conferma e manda alla TV la stessa configurazione Surfshark. Tailscale invece si attiva sulla TV con il suo accesso.
 
    Per cambiare paese basta toccare **Cambia** e scegliere un altro server: la chiave resta.
 3. Premi il pulsante grande.
@@ -56,6 +57,10 @@ Scarica dall'[ultima release](../../releases/latest):
 
 - **Android / Android TV:** `Vuppienne.apk` (Android 8.0 o più recente). Sulla TV installalo con un file manager o con `adb install Vuppienne.apk`.
 - **Windows:** `Vuppienne-Windows.zip`, estrai e avvia `Vuppienne.exe`. Servono [Tailscale](https://tailscale.com/download/windows) e [WireGuard per Windows](https://www.wireguard.com/install/); l'app chiede i permessi di amministratore all'avvio.
+
+## Aggiornare
+
+Su Android e Android TV Vuppienne controlla da solo l'ultima release: quando ce n'è una nuova compare **Aggiorna alla versione …**, oppure tocca **Cerca aggiornamenti** in basso. La prima volta Android chiede di consentire a Vuppienne di installare app.
 
 ## Compilare
 
