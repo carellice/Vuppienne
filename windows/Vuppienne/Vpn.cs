@@ -65,13 +65,48 @@ static class Vpn
     /// Saves the Surfshark WireGuard config. A full-tunnel 0.0.0.0/0 turns on WireGuard's kill switch,
     /// which would block Tailscale; two /1 halves route the same traffic without it, and Tailscale's
     /// more specific 100.64.0.0/10 route keeps the tailnet working.
-    public static void ImportSurfshark(string source)
+    public static void ImportSurfshark(string source) => SaveSurfshark(File.ReadAllText(source));
+
+    public static void SaveSurfshark(string text)
     {
-        var text = File.ReadAllText(source);
         if (!text.Contains("[Interface]") || !text.Contains("[Peer]")) throw new Exception("Non è un file di configurazione WireGuard.");
         Directory.CreateDirectory(Dir);
         File.WriteAllText(ConfPath, SplitDefaultRoute(text));
     }
+
+    public record Server(string Country, string Location, string Host, string PublicKey)
+    {
+        public override string ToString() => $"{Country} · {Location}";
+    }
+
+    static List<Server>? servers;
+
+    /// Surfshark's public list of WireGuard servers, for setup with just a private key.
+    public static async Task<List<Server>> Servers()
+    {
+        if (servers != null) return servers;
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        using var json = JsonDocument.Parse(await http.GetStringAsync("https://api.surfshark.com/v4/server/clusters/generic"));
+        servers = json.RootElement.EnumerateArray()
+            .Select(e => new Server(Str(e, "country"), Str(e, "location"), Str(e, "connectionName"), Str(e, "pubKey")))
+            .Where(s => s.Host != "" && s.PublicKey != "")
+            .OrderBy(s => s.Country).ThenBy(s => s.Location).ToList();
+        return servers;
+    }
+
+    static string Str(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+
+    // Surfshark's manual WireGuard setup: same address and DNS for every account
+    public static string ManualConf(string privateKey, Server server)
+    {
+        privateKey = privateKey.Trim();
+        var raw = new byte[32];
+        if (!Convert.TryFromBase64String(privateKey, raw, out var n) || n != 32) throw new Exception("La chiave privata non è valida: copiala intera dal sito Surfshark.");
+        return $"[Interface]\nPrivateKey = {privateKey}\nAddress = 10.14.0.2/16\nDNS = 162.252.172.57, 149.154.159.92\n\n[Peer]\nPublicKey = {server.PublicKey}\nAllowedIPs = 0.0.0.0/0\nEndpoint = {server.Host}:51820\n";
+    }
+
+    public static string? Saved(string pattern) =>
+        HasSurfsharkConf ? Regex.Match(File.ReadAllText(ConfPath), pattern, RegexOptions.Multiline | RegexOptions.IgnoreCase) is { Success: true } m ? m.Groups[1].Value : null : null;
 
     public static string SplitDefaultRoute(string conf) => Regex.Replace(
         Regex.Replace(conf, @"(?<![\d.])0\.0\.0\.0/0", "0.0.0.0/1, 128.0.0.0/1"),

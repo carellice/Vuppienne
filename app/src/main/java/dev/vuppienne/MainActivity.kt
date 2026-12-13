@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -65,6 +66,8 @@ import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -442,7 +445,7 @@ class MainActivity : ComponentActivity() {
         ) {
             AnimatedVisibility(true, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
                 Column(
-                    Modifier.safeDrawingPadding().padding(24.dp).widthIn(max = 520.dp).clip(RoundedCornerShape(24.dp))
+                    Modifier.safeDrawingPadding().imePadding().padding(24.dp).widthIn(max = 520.dp).clip(RoundedCornerShape(24.dp))
                         .background(Color(0xFF151B2C)).verticalScroll(rememberScrollState()).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -499,26 +502,81 @@ class MainActivity : ComponentActivity() {
     private fun ImportDialog() {
         val receiver = remember { runCatching { ConfReceiver { text -> runOnUiThread { save(text) } } }.getOrNull() }
         DisposableEffect(Unit) { onDispose { receiver?.close() } }
+        val saved = remember { runCatching { Vpn.conf.readText() }.getOrNull() }
+        var key by remember { mutableStateOf(Surfshark.keyOf(saved) ?: "") }
+        var host by remember { mutableStateOf(Surfshark.hostOf(saved)) }
+        var query by remember { mutableStateOf("") }
+        var servers by remember { mutableStateOf(Surfshark.servers) }
+        var loadError by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Surfshark.load() } }
+                .onSuccess { servers = it }.onFailure { loadError = true }
+        }
         Dialog("Configurazione Surfshark", onClose = { importing = false }) {
             Text(
-                "Sul sito Surfshark apri VPN → Configurazione manuale → WireGuard, genera la chiave e scarica il file .conf del server.",
+                "Sul sito Surfshark apri VPN → Configurazione manuale → WireGuard e genera una coppia di chiavi. " +
+                    "Incolla qui la chiave privata e scegli il server.",
                 color = Color.White.copy(alpha = 0.7f), textAlign = TextAlign.Center,
             )
+            Field(key, { key = it.trim() }, "Chiave privata")
+            if (servers.isEmpty()) {
+                Text(
+                    if (loadError) "Elenco dei server non disponibile: controlla la connessione, oppure usa il file .conf." else "Carico i server…",
+                    color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, textAlign = TextAlign.Center,
+                )
+            } else {
+                Field(query, { query = it }, "Cerca paese o città")
+                val shown = servers.filter { query.isBlank() || it.label.contains(query.trim(), ignoreCase = true) }
+                Column(
+                    Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.04f)).verticalScroll(rememberScrollState()).padding(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    shown.forEach { server ->
+                        val selected = server.host == host
+                        Focusable(
+                            RoundedCornerShape(12.dp), if (selected) Teal.copy(alpha = 0.25f) else Color.Transparent,
+                            if (selected) Teal else Color.Transparent, Modifier.fillMaxWidth(), onClick = { host = server.host },
+                        ) {
+                            Text(server.label, Modifier.padding(12.dp, 10.dp), color = Color.White, fontSize = 15.sp)
+                        }
+                    }
+                }
+                val server = servers.firstOrNull { it.host == host }
+                Button(if (server == null) "Scegli un server" else "Usa ${server.country} · ${server.location}") {
+                    when {
+                        key.isBlank() -> message = "Incolla la chiave privata di Surfshark"
+                        server == null -> message = "Scegli un server"
+                        else -> save(Surfshark.conf(key, server))
+                    }
+                }
+            }
             val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
             if (picker.resolveActivity(packageManager) != null) {
-                val focus = remember { FocusRequester() }
-                LaunchedEffect(Unit) { if (isTv) runCatching { focus.requestFocus() } }
-                Button("Scegli il file .conf", focus = focus) { pickConf.launch(arrayOf("*/*")) }
+                Button("Oppure scegli il file .conf", primary = false) { pickConf.launch(arrayOf("*/*")) }
             }
             receiver?.url?.let { url ->
                 Text(
-                    "Oppure dal telefono, sulla stessa rete Wi-Fi: inquadra il codice e invia il file.",
+                    "Dal telefono, sulla stessa rete Wi-Fi: inquadra il codice e inserisci la chiave o invia il file da lì.",
                     color = Color.White.copy(alpha = 0.7f), textAlign = TextAlign.Center,
                 )
                 Qr(url)
                 Text(url, color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp)
             }
         }
+    }
+
+    @Composable
+    private fun Field(value: String, onChange: (String) -> Unit, label: String) {
+        OutlinedTextField(
+            value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                focusedBorderColor = Teal, unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
+                focusedLabelColor = Teal, unfocusedLabelColor = Color.White.copy(alpha = 0.6f), cursorColor = Teal,
+            ),
+        )
     }
 }
 

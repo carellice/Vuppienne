@@ -13,6 +13,14 @@ import kotlin.concurrent.thread
  * Runs only while the import dialog is open; the random path is the password.
  */
 class ConfReceiver(private val onConf: (String) -> Unit) {
+    /** The posted form: a whole .conf, or a private key and a server from the list. */
+    private fun confFrom(form: Map<String, String>): String? {
+        form["conf"]?.takeIf { it.isNotBlank() }?.let { return it }
+        val key = form["key"]?.takeIf { it.isNotBlank() } ?: return null
+        val server = Surfshark.servers.firstOrNull { it.host == form["server"] } ?: return null
+        return Surfshark.conf(key, server)
+    }
+
     private val server = ServerSocket(0)
     private val token = ByteArray(9).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
     val url: String? = lanAddress()?.let { "http://$it:${server.localPort}/$token" }
@@ -38,11 +46,17 @@ class ConfReceiver(private val onConf: (String) -> Unit) {
             path != "/$token" -> "404 Not Found" to "Non trovato"
             method == "POST" && length in 1..65_536 -> {
                 val body = ByteArray(length).also { var read = 0; while (read < length) read += input.read(it, read, length - read).also { n -> if (n < 0) return } }
-                val conf = URLDecoder.decode(String(body).substringAfter("conf="), "UTF-8")
-                onConf(conf)
-                "200 OK" to PAGE.replace("{{body}}", "<p>Inviato. Controlla la TV.</p>")
+                val form = String(body).split("&").associate {
+                    URLDecoder.decode(it.substringBefore("="), "UTF-8") to URLDecoder.decode(it.substringAfter("=", ""), "UTF-8")
+                }
+                val conf = confFrom(form)
+                if (conf == null) "200 OK" to PAGE.replace("{{body}}", "<p>Manca qualcosa: incolla la chiave e scegli il server, oppure il file .conf.</p>" + form())
+                else {
+                    onConf(conf)
+                    "200 OK" to PAGE.replace("{{body}}", "<p>Inviato. Controlla lo schermo di Vuppienne.</p>")
+                }
             }
-            else -> "200 OK" to PAGE.replace("{{body}}", FORM)
+            else -> "200 OK" to PAGE.replace("{{body}}", form())
         }
         val bytes = reply.second.toByteArray()
         socket.getOutputStream().apply {
@@ -71,12 +85,22 @@ class ConfReceiver(private val onConf: (String) -> Unit) {
             .flatMap { it.inetAddresses.toList() }
             .firstOrNull { it is Inet4Address && it.isSiteLocalAddress }?.hostAddress
 
-        private const val FORM = """<p>Scegli il file <b>.conf</b> di Surfshark (WireGuard) oppure incollalo qui sotto.</p>
+        private fun html(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;")
+
+        private fun form(): String {
+            val options = Surfshark.servers.joinToString("") { "<option value=\"${html(it.host)}\">${html(it.label)}</option>" }
+            val manual = if (options.isEmpty()) "" else """<h2>Chiave privata</h2>
+<p>Su Surfshark: VPN → Configurazione manuale → WireGuard → genera una coppia di chiavi. Incolla la chiave privata e scegli il server.</p>
+<form method="post"><input name="key" placeholder="Chiave privata" autocomplete="off"><select name="server">$options</select><button>Invia</button></form>
+<h2>Oppure il file .conf</h2>"""
+            return manual + """<p>Scegli il file <b>.conf</b> di Surfshark (WireGuard) oppure incollalo qui sotto.</p>
 <input type="file" accept=".conf,text/plain" onchange="this.files[0].text().then(t=>document.getElementById('c').value=t)">
-<form method="post"><textarea id="c" name="conf" rows="12" placeholder="[Interface]..."></textarea><button>Invia alla TV</button></form>"""
+<form method="post"><textarea id="c" name="conf" rows="10" placeholder="[Interface]..."></textarea><button>Invia</button></form>"""
+        }
 
         private const val PAGE = """<!doctype html><html lang="it"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vuppienne</title>
 <style>body{font-family:system-ui,sans-serif;background:#0b1020;color:#fff;max-width:560px;margin:auto;padding:24px}
+h2{font-size:18px;margin-top:28px}input,select{width:100%;box-sizing:border-box;margin:8px 0;padding:12px;background:#161c2e;color:#fff;border:1px solid #2a3350;border-radius:12px;font-size:16px}
 textarea{width:100%;box-sizing:border-box;margin:12px 0;background:#161c2e;color:#fff;border:1px solid #2a3350;border-radius:12px;padding:10px;font-family:monospace}
 button{width:100%;padding:14px;border:0;border-radius:14px;background:linear-gradient(135deg,#4a5cf7,#16c4b4);color:#fff;font-size:17px}</style>
 </head><body><h1>Vuppienne</h1>{{body}}</body></html>"""

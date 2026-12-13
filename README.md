@@ -32,14 +32,17 @@ La notifica mostra lo stato e ha il tasto **Spegni**.
 
 Su Android il telefono diventa un nuovo dispositivo della tua tailnet: l'app Tailscale ufficiale non serve più (tienila spenta).
 
-**Windows.** Vuppienne comanda l'app Tailscale ufficiale (`tailscale up` / `down`) e un tunnel di WireGuard per Windows con la configurazione Surfshark. Su Windows le due VPN possono stare accese insieme anche separate.
+**Windows.** Vuppienne comanda l'app Tailscale ufficiale (`tailscale up` / `down`) e un tunnel di WireGuard per Windows con la configurazione Surfshark (chiave privata + server, oppure file `.conf`). Su Windows le due VPN possono stare accese insieme anche separate.
 
 ## Primo avvio
 
 1. **Tailscale:** tocca la scheda Tailscale e accedi. Sul telefono si apre il browser; sulla TV compare un codice QR da inquadrare con il telefono.
-2. **Surfshark:** sul sito Surfshark apri **VPN → Configurazione manuale → WireGuard**, genera la chiave e scarica il file `.conf` del server che vuoi. Poi in Vuppienne tocca la scheda Surfshark:
-   - sul telefono scegli il file;
-   - sulla TV inquadra il codice QR con il telefono (stessa rete Wi-Fi) e invia il file dalla pagina che si apre.
+2. **Surfshark:** sul sito Surfshark apri **VPN → Configurazione manuale → WireGuard** e genera una coppia di chiavi. Poi in Vuppienne tocca la scheda Surfshark e scegli come:
+   - **con la chiave:** incolla la chiave privata e scegli il server dall'elenco (l'elenco arriva da Surfshark, cerchi per paese o città);
+   - **con il file:** scarica dal sito il file `.conf` del server e sceglilo;
+   - **dal telefono** (comodo sulla TV): inquadra il codice QR con il telefono, sulla stessa rete Wi-Fi, e dalla pagina che si apre incolla la chiave e scegli il server, oppure invia il file.
+
+   Per cambiare paese basta toccare **Cambia** e scegliere un altro server: la chiave resta.
 3. Premi il pulsante grande.
 
 ### DNS

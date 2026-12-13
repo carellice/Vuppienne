@@ -68,7 +68,6 @@ public sealed partial class MainWindow : Window
         PowerIcon.Opacity = busy ? 0.4 : 1;
         TailscaleGet.Visibility = Vpn.HasTailscale ? Visibility.Collapsed : Visibility.Visible;
         WireGuardGet.Visibility = Vpn.HasWireGuard ? Visibility.Collapsed : Visibility.Visible;
-        ImportButton.Content = Vpn.HasSurfsharkConf ? "Cambia configurazione…" : "Importa configurazione…";
         TailscaleText.Text = !Vpn.HasTailscale ? "Non installato" : tailscale ? "Connesso alla tailnet" : "Spento";
         SurfsharkText.Text = !Vpn.HasWireGuard ? "Serve WireGuard per Windows" : !Vpn.HasSurfsharkConf ? "Nessuna configurazione" : surfshark ? "Traffico protetto" : "Spento";
 
@@ -128,6 +127,61 @@ public sealed partial class MainWindow : Window
         if (rendering || busy) return;
         if (sender == TailscaleSwitch) await Apply(TailscaleSwitch.IsOn, null);
         else await Apply(null, SurfsharkSwitch.IsOn);
+    }
+
+    async void Manual_Click(object sender, RoutedEventArgs e)
+    {
+        var key = new TextBox { Header = "Chiave privata", PlaceholderText = "Incolla la chiave privata di Surfshark", Text = Vpn.Saved(@"^\s*PrivateKey\s*=\s*(\S+)") ?? "" };
+        var list = new ComboBox { Header = "Server", PlaceholderText = "Carico i server…", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = "Surfshark con la chiave",
+            PrimaryButtonText = "Salva",
+            CloseButtonText = "Annulla",
+            DefaultButton = ContentDialogButton.Primary,
+            Content = new StackPanel
+            {
+                Spacing = 14,
+                Children =
+                {
+                    new TextBlock { Text = "Sul sito Surfshark: VPN → Configurazione manuale → WireGuard → genera una coppia di chiavi. Incolla la chiave privata e scegli il server.", TextWrapping = TextWrapping.Wrap },
+                    key,
+                    list,
+                },
+            },
+        };
+        _ = LoadServers(list);
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        try
+        {
+            if (list.SelectedItem is not Vpn.Server server) throw new Exception("Scegli un server.");
+            Vpn.SaveSurfshark(Vpn.ManualConf(key.Text, server));
+        }
+        catch (Exception ex)
+        {
+            Error.Title = "Configurazione non salvata";
+            Error.Message = ex.Message;
+            Error.IsOpen = true;
+            return;
+        }
+        if (surfshark) await Apply(null, true); else Render();
+    }
+
+    static async Task LoadServers(ComboBox list)
+    {
+        try
+        {
+            var servers = await Vpn.Servers();
+            list.ItemsSource = servers;
+            var host = Vpn.Saved(@"^\s*Endpoint\s*=\s*([^:\s]+)");
+            list.SelectedItem = servers.FirstOrDefault(s => s.Host == host) ?? servers.FirstOrDefault(s => s.Host.StartsWith("it-mil"));
+            list.PlaceholderText = "Scegli il server";
+        }
+        catch (Exception)
+        {
+            list.PlaceholderText = "Elenco server non disponibile: usa il file .conf";
+        }
     }
 
     async void Import_Click(object sender, RoutedEventArgs e)

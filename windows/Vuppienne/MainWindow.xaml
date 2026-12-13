@@ -82,14 +82,17 @@
                             <TextBlock Text="Surfshark" Style="{StaticResource BodyStrongTextBlockStyle}" />
                             <TextBlock x:Name="SurfsharkText" Text="…" Style="{StaticResource Secondary}" />
                             <HyperlinkButton x:Name="WireGuardGet" Content="Installa WireGuard" Padding="0" Visibility="Collapsed" NavigateUri="https://www.wireguard.com/install/" />
-                            <HyperlinkButton x:Name="ImportButton" Content="Importa configurazione…" Padding="0" Click="Import_Click" />
+                            <StackPanel Orientation="Horizontal" Spacing="16">
+                                <HyperlinkButton Content="Inserisci la chiave…" Padding="0" Click="Manual_Click" />
+                                <HyperlinkButton x:Name="ImportButton" Content="Importa file .conf…" Padding="0" Click="Import_Click" />
+                            </StackPanel>
                         </StackPanel>
                         <ToggleSwitch x:Name="SurfsharkSwitch" Grid.Column="2" OnContent="" OffContent="" MinWidth="0" Toggled="Switch_Toggled" />
                     </Grid>
                 </Border>
 
                 <TextBlock Style="{StaticResource Secondary}">
-                    Surfshark: dal sito Surfshark apri Configurazione manuale, scegli WireGuard, genera la chiave e scarica il file .conf del server che vuoi. Poi importalo qui.
+                    Surfshark: dal sito Surfshark apri VPN → Configurazione manuale → WireGuard e genera una coppia di chiavi. Inserisci qui la chiave privata e scegli il server, oppure scarica il file .conf e importalo.
                 </TextBlock>
                 <InfoBar x:Name="Error" Severity="Error" IsOpen="False" />
             </StackPanel>
