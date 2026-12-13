@@ -1,0 +1,241 @@
+// Copyright (c) Vuppienne authors
+// SPDX-License-Identifier: BSD-3-Clause
+
+package libtailscale
+
+// Surfshark runs next to Tailscale inside the same Android VPN, because Android
+// allows only one VPN at a time. The VPN gets a default route; splitTUN hands
+// packets for the tailnet to the Tailscale engine and everything else to a
+// second wireguard-go device connected to the Surfshark server.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/netip"
+	"os"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/tailscale/wireguard-go/conn"
+	"github.com/tailscale/wireguard-go/device"
+	"github.com/tailscale/wireguard-go/tun"
+
+	"vuppienne/surfconf"
+)
+
+type surfshark struct {
+	conf *surfconf.Config
+	dev  *device.Device
+	tun  *surfTUN
+}
+
+type surfRequest struct {
+	conf  string
+	reply chan error
+}
+
+var onSurfshark = make(chan surfRequest)
+
+// SetSurfshark turns the Surfshark tunnel on with the given WireGuard config, or
+// off when conf is empty. The VPN service must be running.
+func SetSurfshark(conf string) error {
+	req := surfRequest{conf: conf, reply: make(chan error, 1)}
+	select {
+	case onSurfshark <- req:
+	case <-time.After(30 * time.Second):
+		return errors.New("Tailscale non è ancora pronto, riprova")
+	}
+	return <-req.reply
+}
+
+// CheckSurfshark validates a WireGuard config without starting it.
+func CheckSurfshark(conf string) error {
+	_, err := surfconf.Parse(conf)
+	return err
+}
+
+func (b *backend) setSurfshark(text string) error {
+	if old := b.surf.Swap(nil); old != nil {
+		old.dev.Close()
+	}
+	if text == "" {
+		return nil
+	}
+	if vpnService.service == nil {
+		return errors.New("VPN non avviata")
+	}
+	c, err := surfconf.Parse(text)
+	if err != nil {
+		return err
+	}
+	endpoint, err := resolveEndpoint(c.Endpoint)
+	if err != nil {
+		return err
+	}
+	t := &surfTUN{in: make(chan []byte, 512), out: b.devices, events: make(chan tun.Event, 1), closed: make(chan struct{})}
+	t.events <- tun.EventUp
+	bind := conn.NewStdNetBind()
+	dev := device.NewDevice(t, bind, device.NewLogger(device.LogLevelError, "surfshark: "))
+	if err := dev.IpcSet(c.UAPI(endpoint)); err != nil {
+		dev.Close()
+		return fmt.Errorf("configurazione Surfshark: %w", err)
+	}
+	if err := dev.Up(); err != nil {
+		dev.Close()
+		return fmt.Errorf("avvio Surfshark: %w", err)
+	}
+	// the tunnel's own UDP sockets must not loop back into the VPN
+	std := bind.(*conn.StdNetBind)
+	for _, peek := range []func() (int, error){std.PeekLookAtSocketFd4, std.PeekLookAtSocketFd6} {
+		if fd, err := peek(); err == nil && !vpnService.service.Protect(int32(fd)) {
+			log.Printf("surfshark: protect(%d) failed", fd)
+		}
+	}
+	b.surf.Store(&surfshark{conf: c, dev: dev, tun: t})
+	log.Printf("surfshark: up, endpoint %v", endpoint)
+	return nil
+}
+
+// resolveEndpoint looks the server up, preferring IPv4 (Surfshark tunnels are IPv4).
+func resolveEndpoint(hostport string) (netip.AddrPort, error) {
+	host, port, err := net.SplitHostPort(hostport)
+	if err != nil {
+		return netip.AddrPort{}, fmt.Errorf("endpoint non valido: %q", hostport)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+	if err != nil || len(ips) == 0 {
+		return netip.AddrPort{}, fmt.Errorf("server Surfshark %s non trovato: %v", host, err)
+	}
+	pick := ips[0]
+	for _, ip := range ips {
+		if ip.Unmap().Is4() {
+			pick = ip.Unmap()
+			break
+		}
+	}
+	p, err := netip.ParseAddrPort(net.JoinHostPort(pick.String(), port))
+	return p, err
+}
+
+// tailscaleRoutes holds the destinations that belong to Tailscale, set by updateTUN.
+var tailscaleRoutes atomic.Pointer[[]netip.Prefix]
+
+func toTailscale(pkt []byte) bool {
+	var dst netip.Addr
+	switch {
+	case len(pkt) >= 20 && pkt[0]>>4 == 4:
+		dst = netip.AddrFrom4([4]byte(pkt[16:20]))
+	case len(pkt) >= 40 && pkt[0]>>4 == 6:
+		dst = netip.AddrFrom16([16]byte(pkt[24:40]))
+	default:
+		return true
+	}
+	if routes := tailscaleRoutes.Load(); routes != nil {
+		for _, r := range *routes {
+			if r.Contains(dst) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// splitTUN is the device the Tailscale engine reads: it keeps only packets for
+// Tailscale and diverts the rest to Surfshark while Surfshark is on.
+type splitTUN struct {
+	*multiTUN
+	b *backend
+}
+
+func (s *splitTUN) Read(slab []byte, packets []tun.ReadPacket) (int, error) {
+	for {
+		n, err := s.multiTUN.Read(slab, packets)
+		surf := s.b.surf.Load()
+		if surf == nil {
+			return n, err
+		}
+		kept := 0
+		for _, p := range packets[:n] {
+			pkt := slab[p.Offset : p.Offset+p.Size]
+			if toTailscale(pkt) {
+				packets[kept] = p
+				kept++
+			} else {
+				surf.tun.inject(pkt)
+			}
+		}
+		if kept > 0 || err != nil {
+			return kept, err
+		}
+	}
+}
+
+// surfTUN is the Surfshark device's view of the VPN: it reads the diverted
+// packets and writes decrypted ones straight back to the Android VPN.
+type surfTUN struct {
+	in     chan []byte
+	out    tun.Device
+	events chan tun.Event
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (t *surfTUN) inject(pkt []byte) {
+	select {
+	case t.in <- append([]byte(nil), pkt...):
+	default: // full: drop, like a busy link
+	}
+}
+
+func (t *surfTUN) File() *os.File { return nil }
+
+func (t *surfTUN) Read(slab []byte, packets []tun.ReadPacket) (int, error) {
+	var pkt []byte
+	select {
+	case pkt = <-t.in:
+	case <-t.closed:
+		return 0, os.ErrClosed
+	}
+	n, off := 0, tun.ReadPacketSpacing
+	for {
+		if off+len(pkt)+tun.ReadPacketSpacing > len(slab) {
+			if n == 0 {
+				return 0, tun.ErrTooManySegments
+			}
+			// shortcut: a packet that does not fit this batch is dropped; batches are one packet on Android.
+			return n, nil
+		}
+		copy(slab[off:], pkt)
+		packets[n] = tun.ReadPacket{Offset: off, Size: len(pkt)}
+		n++
+		off += len(pkt) + tun.ReadPacketSpacing
+		if n == len(packets) {
+			return n, nil
+		}
+		select {
+		case pkt = <-t.in:
+		default:
+			return n, nil
+		}
+	}
+}
+
+func (t *surfTUN) Write(bufs [][]byte, offset int) (int, error) { return t.out.Write(bufs, offset) }
+func (t *surfTUN) MTU() (int, error)                            { return defaultMTU, nil }
+func (t *surfTUN) Name() (string, error)                        { return "surfshark", nil }
+func (t *surfTUN) Events() <-chan tun.Event                     { return t.events }
+func (t *surfTUN) BatchSize() int                               { return 1 }
+
+func (t *surfTUN) Close() error {
+	t.once.Do(func() {
+		close(t.closed)
+		close(t.events)
+	})
+	return nil
+}

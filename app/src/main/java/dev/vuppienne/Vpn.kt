@@ -1,141 +1,155 @@
 package dev.vuppienne
 
-import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
-import android.os.Build
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import com.wireguard.android.backend.GoBackend
-import com.wireguard.android.backend.Tunnel
-import com.wireguard.config.Config
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.withContext
 import java.io.File
-
-enum class Kind(val label: String) { TAILSCALE("Tailscale"), SURFSHARK("Surfshark") }
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import libtailscale.Libtailscale
+import org.json.JSONObject
 
 /**
- * Android runs one VPN at a time. Surfshark runs inside this app as a WireGuard tunnel;
- * Tailscale stays in its own app and is driven with its public connect/disconnect broadcasts.
+ * Tailscale and Surfshark share one Android VPN, run by the Go engine:
+ * Tailscale gets the tailnet, Surfshark everything else.
  */
 object Vpn {
-    const val TAILSCALE_PACKAGE = "com.tailscale.ipn"
-    const val ACTION_TOGGLE = "dev.vuppienne.TOGGLE"
-    private const val CHANNEL = "status"
-
-    private lateinit var app: Context
-    private val backend by lazy { GoBackend(app) }
-    private val tunnel = object : Tunnel {
-        override fun getName() = "surfshark"
-        override fun onStateChange(newState: Tunnel.State) = refresh()
+    data class State(
+        val tailscale: String = "NoState", // ipn backend state: NeedsLogin, Stopped, Starting, Running…
+        val ip: String? = null,
+        val device: String? = null,
+        val authUrl: String? = null,
+        val surfshark: Boolean = false,
+        val service: Boolean = false,
+    ) {
+        val tailscaleOn get() = tailscale == "Running" || tailscale == "Starting"
+        val loggedIn get() = tailscale !in setOf("NoState", "NeedsLogin", "NeedsMachineAuth")
+        val anyOn get() = tailscaleOn || surfshark
     }
 
-    /** The VPN running right now, or null. */
-    val active = MutableStateFlow<Kind?>(null)
+    val state = MutableStateFlow(State())
+    private lateinit var app: App
+    private var ready: CompletableDeferred<Unit>? = null
 
     val conf: File get() = File(app.filesDir, "surfshark.conf")
-    fun hasSurfshark() = conf.exists()
-    fun hasTailscale() = runCatching { app.packageManager.getPackageInfo(TAILSCALE_PACKAGE, 0) }.isSuccess
+    private val prefs by lazy { app.getSharedPreferences("vuppienne", Context.MODE_PRIVATE) }
+    var wantSurfshark: Boolean
+        get() = prefs.getBoolean("surfshark", false) && conf.exists()
+        private set(v) { prefs.edit().putBoolean("surfshark", v).apply() }
 
-    fun init(context: Context) {
-        app = context
-        app.getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Stato VPN", NotificationManager.IMPORTANCE_LOW)
-        )
-        val vpns = NetworkRequest.Builder()
-            .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
-            .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-            .build()
-        app.getSystemService(ConnectivityManager::class.java).registerNetworkCallback(vpns, object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = refresh()
-            override fun onLost(network: Network) = refresh()
-        })
-        refresh()
+    fun init(app: App) {
+        this.app = app
+        // NotifyInitialState | NotifyNoNetMap: state changes and login URLs, no network map
+        app.engine.watchNotifications((1L shl 1) or (1L shl 13)) { bytes ->
+            val notify = JSONObject(String(bytes))
+            notify.text("BrowseToURL")?.let { url -> state.update { it.copy(authUrl = url) } }
+            if (notify.has("State") || notify.has("LoginFinished")) refresh()
+        }
     }
 
-    private fun surfsharkUp() = backend.getState(tunnel) == Tunnel.State.UP
-
-    @Suppress("DEPRECATION") // allNetworks is the simplest way to ask "is any VPN up?"
-    private fun anyVpnUp(): Boolean {
-        val cm = app.getSystemService(ConnectivityManager::class.java)
-        return cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
+    private fun api(method: String, path: String, body: String? = null): String {
+        val input = body?.let { text ->
+            object : libtailscale.InputStream {
+                var sent = false
+                override fun read(): ByteArray? = if (sent) null else text.toByteArray().also { sent = true }
+                override fun close() {}
+            }
+        }
+        val response = app.engine.callLocalAPI(15_000, method, "/localapi/v0/$path", input)
+        val text = String(response.bodyBytes() ?: ByteArray(0))
+        if (response.statusCode() !in 200..299) throw Exception(text.ifBlank { "Tailscale: errore ${response.statusCode()}" })
+        return text
     }
 
-    // shortcut: a VPN that is not ours is taken to be Tailscale; check the owner if other VPN apps matter.
     fun refresh() {
-        val now = when {
-            surfsharkUp() -> Kind.SURFSHARK
-            anyVpnUp() -> Kind.TAILSCALE
-            else -> null
-        }
-        active.value = now
-        notify(now)
-    }
-
-    private fun tailscale(on: Boolean) = app.sendBroadcast(
-        Intent(if (on) "com.tailscale.ipn.CONNECT_VPN" else "com.tailscale.ipn.DISCONNECT_VPN")
-            .setClassName(TAILSCALE_PACKAGE, "com.tailscale.ipn.IPNReceiver")
-    )
-
-    /** Needs the VPN permission (VpnService.prepare) first when turning Surfshark on. */
-    suspend fun turnOn(kind: Kind) = withContext(Dispatchers.IO) {
-        when (kind) {
-            Kind.SURFSHARK -> {
-                if (active.value == Kind.TAILSCALE) tailscale(false)
-                backend.setState(tunnel, Tunnel.State.UP, conf.inputStream().use { Config.parse(it) })
-            }
-            Kind.TAILSCALE -> {
-                if (surfsharkUp()) backend.setState(tunnel, Tunnel.State.DOWN, null)
-                tailscale(true)
-            }
-        }
-        refresh()
-    }
-
-    suspend fun turnOff() = withContext(Dispatchers.IO) {
-        if (surfsharkUp()) backend.setState(tunnel, Tunnel.State.DOWN, null)
-        if (active.value == Kind.TAILSCALE) tailscale(false)
-        delay(800)
-        refresh()
-    }
-
-    private fun notify(kind: Kind?) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-        val open = PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val toggle = PendingIntent.getActivity(
-            app, 1, Intent(app, MainActivity::class.java).setAction(ACTION_TOGGLE), PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = NotificationCompat.Builder(app, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle(if (kind == null) "VPN spente" else "${kind.label} attivo")
-            .setContentText(
-                when (kind) {
-                    Kind.TAILSCALE -> "Connesso alla tua tailnet"
-                    Kind.SURFSHARK -> "Il tuo traffico è protetto"
-                    null -> "Tocca Accendi per connetterti"
-                }
+        val status = runCatching { JSONObject(api("GET", "status")) }.getOrNull() ?: return
+        val self = status.optJSONObject("Self")
+        val backend = status.optString("BackendState")
+        state.update {
+            it.copy(
+                tailscale = backend,
+                ip = self?.optJSONArray("TailscaleIPs")?.optString(0)?.takeIf { ip -> ip.isNotEmpty() },
+                device = self?.text("DNSName")?.substringBefore('.')?.takeIf { d -> d.isNotEmpty() },
+                authUrl = if (backend == "NeedsLogin") it.authUrl ?: status.text("AuthURL") else null,
             )
-            .setColor(kind?.color ?: 0xFF6B7280.toInt())
-            .setOngoing(kind != null)
-            .setSilent(true)
-            .setContentIntent(open)
-            .addAction(0, if (kind == null) "Accendi" else "Spegni", toggle)
-            .build()
-        NotificationManagerCompat.from(app).notify(1, notification)
+        }
+    }
+
+    // optString turns a JSON null into the text "null"
+    private fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).ifEmpty { null }
+
+    private fun wantRunning(on: Boolean) =
+        api("PATCH", "prefs", """{"WantRunning":$on,"WantRunningSet":true}""")
+
+    /** Starts the VPN service (permission must already be granted) and waits for the engine to take it. */
+    private suspend fun ensureService(context: Context) {
+        if (state.value.service) return
+        val wait = CompletableDeferred<Unit>().also { ready = it }
+        context.startForegroundService(Intent(context, VuppienneService::class.java))
+        withTimeoutOrNull(20_000) { wait.await() } ?: throw Exception("La VPN non è partita")
+    }
+
+    fun onServiceReady() {
+        state.update { it.copy(service = true) }
+        ready?.complete(Unit)
+        // after a restart by Android, bring Surfshark back as it was
+        if (wantSurfshark && !state.value.surfshark) runCatching { surfshark(true) }
+    }
+
+    fun onServiceGone() = state.update { it.copy(service = false, surfshark = false) }
+
+    private fun surfshark(on: Boolean) {
+        Libtailscale.setSurfshark(if (on) conf.readText() else "")
+        state.update { it.copy(surfshark = on) }
+    }
+
+    /** Turns each VPN on, off, or leaves it (null). */
+    suspend fun switch(context: Context, tailscale: Boolean?, surfshark: Boolean?, stopWhenIdle: Boolean = true) = withContext(Dispatchers.IO) {
+        if (tailscale == true || surfshark == true) ensureService(context)
+        try {
+            if (surfshark != null && state.value.service) {
+                wantSurfshark = surfshark
+                surfshark(surfshark)
+            }
+            if (tailscale != null) wantRunning(tailscale)
+        } finally {
+            refresh()
+            val s = state.value
+            if (stopWhenIdle && !s.surfshark && !s.tailscaleOn && tailscale != true) stopService(context)
+        }
+    }
+
+    suspend fun login(context: Context) = withContext(Dispatchers.IO) {
+        ensureService(context)
+        wantRunning(true)
+        api("POST", "login-interactive")
+        Unit
+    }
+
+    suspend fun logout() = withContext(Dispatchers.IO) {
+        api("POST", "logout")
+        refresh()
+        if (!state.value.anyOn) stopService(app)
+    }
+
+    /** Saves a Surfshark WireGuard config after checking it. */
+    suspend fun saveConf(text: String) = withContext(Dispatchers.IO) {
+        Libtailscale.checkSurfshark(text)
+        conf.writeText(text)
+        if (state.value.surfshark) surfshark(true) // reload with the new server
+    }
+
+    fun stopService(context: Context) {
+        if (state.value.service) context.startService(Intent(context, VuppienneService::class.java).setAction(VuppienneService.ACTION_STOP))
+    }
+
+    fun statusText(s: State): Pair<String, String> = when {
+        s.tailscaleOn && s.surfshark -> "Tutto acceso" to "Tailnet e traffico protetto insieme"
+        s.tailscaleOn -> "Tailscale attivo" to (s.ip?.let { "Connesso alla tailnet · $it" } ?: "Connessione alla tailnet…")
+        s.surfshark -> "Surfshark attivo" to "Il tuo traffico è protetto"
+        else -> "Disconnesso" to "Tocca il pulsante per accendere"
     }
 }
-
-val Kind.color get() = if (this == Kind.TAILSCALE) 0xFF4A5CF7.toInt() else 0xFF16C4B4.toInt()

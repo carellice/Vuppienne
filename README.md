@@ -5,40 +5,70 @@
 <h1 align="center">Vuppienne</h1>
 
 <p align="center">
-  Tailscale e Surfshark in un'unica app, per Android e Windows.<br>
-  Un pulsante per accendere e spegnere le VPN, una notifica con lo stato.
+  Tailscale e Surfshark <b>accesi insieme</b>, in un'unica app.<br>
+  Android, Android TV e Windows. Un pulsante per accendere e spegnere, una notifica con lo stato.
+</p>
+
+<p align="center">
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/carellice/Vuppienne?label=download&style=flat-square" alt="Ultima release"></a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+">
+  <img src="https://img.shields.io/badge/Android%20TV-s%C3%AC-3DDC84?style=flat-square&logo=androidtv&logoColor=white" alt="Android TV">
+  <img src="https://img.shields.io/badge/Windows-10%2B-0078D4?style=flat-square&logo=windows&logoColor=white" alt="Windows 10+">
 </p>
 
 ---
 
 ## Come funziona
 
-| | Tailscale | Surfshark |
-|---|---|---|
-| **Windows** | comanda l'app ufficiale Tailscale (`tailscale up` / `down`) | tunnel WireGuard per Windows con la tua configurazione Surfshark |
-| **Android** | comanda l'app ufficiale Tailscale | tunnel WireGuard dentro Vuppienne |
+**Android e Android TV.** Android tiene accesa una sola VPN alla volta, quindi Vuppienne le mette nella stessa:
+dentro l'app girano il motore di Tailscale (lo stesso del client ufficiale, open source) e un tunnel WireGuard verso Surfshark.
 
-- **Windows:** le due VPN stanno accese **insieme**. Il pulsante grande le accende e le spegne tutte e due, gli interruttori una alla volta. Vuppienne resta nell'area di notifica (icona vicino all'orologio) e avvisa quando lo stato cambia.
-- **Android:** Android tiene accesa **una sola VPN alla volta**. Scegli Tailscale o Surfshark: il pulsante accende quella scelta, e toccando l'altra Vuppienne passa dall'una all'altra. Una notifica mostra lo stato con il tasto Accendi / Spegni.
+- il traffico verso la tailnet (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`, le subnet route) va a **Tailscale**;
+- tutto il resto esce da **Surfshark**;
+- la rete di casa (`192.168.x.x`, `10.x.x.x`, …) resta raggiungibile, così TV, Chromecast e server locali continuano a funzionare.
 
-## Configurare Surfshark
+Puoi accendere solo Tailscale, solo Surfshark o tutti e due. Il pulsante grande li accende e li spegne insieme.
+La notifica mostra lo stato e ha il tasto **Spegni**.
 
-1. Accedi al sito Surfshark, apri **VPN → Configurazione manuale → Router/Desktop → WireGuard**.
-2. Genera una coppia di chiavi, scegli il server e scarica il file `.conf`.
-3. In Vuppienne tocca **Importa configurazione** e scegli quel file.
+Su Android il telefono diventa un nuovo dispositivo della tua tailnet: l'app Tailscale ufficiale non serve più (tienila spenta).
 
-Su Windows Vuppienne cambia `AllowedIPs = 0.0.0.0/0` in `0.0.0.0/1, 128.0.0.0/1`: così il kill switch di WireGuard non blocca Tailscale, e la tailnet (100.64.0.0/10) continua a passare da Tailscale.
+**Windows.** Vuppienne comanda l'app Tailscale ufficiale (`tailscale up` / `down`) e un tunnel di WireGuard per Windows con la configurazione Surfshark. Su Windows le due VPN possono stare accese insieme anche separate.
+
+## Primo avvio
+
+1. **Tailscale:** tocca la scheda Tailscale e accedi. Sul telefono si apre il browser; sulla TV compare un codice QR da inquadrare con il telefono.
+2. **Surfshark:** sul sito Surfshark apri **VPN → Configurazione manuale → WireGuard**, genera la chiave e scarica il file `.conf` del server che vuoi. Poi in Vuppienne tocca la scheda Surfshark:
+   - sul telefono scegli il file;
+   - sulla TV inquadra il codice QR con il telefono (stessa rete Wi-Fi) e invia il file dalla pagina che si apre.
+3. Premi il pulsante grande.
+
+### DNS
+
+- Con Surfshark acceso e MagicDNS di Tailscale spento, le richieste DNS vanno ai server DNS di Surfshark, dentro il tunnel.
+- Con MagicDNS acceso i nomi della tailnet funzionano; gli altri nomi Tailscale li chiede a Cloudflare (1.1.1.1) in DNS-over-HTTPS.
 
 ## Installare
 
 Scarica dall'[ultima release](../../releases/latest):
 
-- **Android:** `Vuppienne.apk` (Android 8.0 o più recente). Serve anche l'app [Tailscale](https://play.google.com/store/apps/details?id=com.tailscale.ipn) per la parte Tailscale.
-- **Windows:** `Vuppienne-Windows.zip`, estrai e avvia `Vuppienne.exe`. Servono [Tailscale](https://tailscale.com/download/windows) e [WireGuard per Windows](https://www.wireguard.com/install/). L'app chiede i permessi di amministratore all'avvio: WireGuard ne ha bisogno per creare il tunnel.
-
-Su Android, dopo aver usato Surfshark, Tailscale chiede di nuovo il permesso VPN: Vuppienne apre Tailscale e basta toccare Connetti.
+- **Android / Android TV:** `Vuppienne.apk` (Android 8.0 o più recente). Sulla TV installalo con un file manager o con `adb install Vuppienne.apk`.
+- **Windows:** `Vuppienne-Windows.zip`, estrai e avvia `Vuppienne.exe`. Servono [Tailscale](https://tailscale.com/download/windows) e [WireGuard per Windows](https://www.wireguard.com/install/); l'app chiede i permessi di amministratore all'avvio.
 
 ## Compilare
 
-- Android: `./gradlew assembleRelease`
-- Windows: `dotnet publish windows/Vuppienne -c Release -o out`
+Android, in due passi:
+
+```bash
+# 1. il motore Go (Tailscale + Surfshark) come libreria Android: servono Go, gomobile e l'NDK
+go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
+ANDROID_NDK_HOME=/percorso/ndk ./go/build-aar.sh
+# 2. l'app
+./gradlew assembleRelease
+```
+
+Windows: `dotnet publish windows/Vuppienne -c Release -o out`
+
+## Licenze
+
+La cartella `go/libtailscale` e parte del codice Android vengono dal [client Android di Tailscale](https://github.com/tailscale/tailscale-android), licenza BSD-3-Clause (vedi `go/LICENSE-tailscale`).
+Vuppienne non è un prodotto di Tailscale Inc. né di Surfshark.

@@ -7,3 +7,4 @@ local.properties
 *.iml
 windows/**/bin/
 windows/**/obj/
+app/libs/

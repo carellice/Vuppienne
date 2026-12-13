@@ -1,2 +1,4 @@
-# the WireGuard Go backend calls back into these classes from native code
--keep class com.wireguard.android.backend.** { *; }
+# gomobile bindings: Go calls these classes and methods through JNI
+-keep class go.** { *; }
+-keep class libtailscale.** { *; }
+-keep class dev.vuppienne.** implements libtailscale.** { *; }

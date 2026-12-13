@@ -1,0 +1,84 @@
+package dev.vuppienne
+
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.net.ServerSocket
+import java.net.URLDecoder
+import java.security.SecureRandom
+import kotlin.concurrent.thread
+
+/**
+ * A one-page web server on the home network, for TVs without a file picker:
+ * the phone opens the shown address and sends the Surfshark .conf.
+ * Runs only while the import dialog is open; the random path is the password.
+ */
+class ConfReceiver(private val onConf: (String) -> Unit) {
+    private val server = ServerSocket(0)
+    private val token = ByteArray(9).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+    val url: String? = lanAddress()?.let { "http://$it:${server.localPort}/$token" }
+
+    init {
+        thread(isDaemon = true) {
+            while (!server.isClosed) {
+                val socket = runCatching { server.accept() }.getOrNull() ?: break
+                thread(isDaemon = true) { socket.use { handle(it) } }
+            }
+        }
+    }
+
+    private fun handle(socket: java.net.Socket) {
+        socket.soTimeout = 15_000
+        val input = socket.getInputStream().buffered()
+        val request = generateSequence { readLine(input) }.takeWhile { it.isNotEmpty() }.toList()
+        val (method, path) = request.firstOrNull()?.split(" ")?.let { it.getOrNull(0) to it.getOrNull(1) } ?: return
+        val length = request.firstNotNullOfOrNull { line ->
+            line.takeIf { it.startsWith("content-length:", ignoreCase = true) }?.substringAfter(':')?.trim()?.toIntOrNull()
+        } ?: 0
+        val reply = when {
+            path != "/$token" -> "404 Not Found" to "Non trovato"
+            method == "POST" && length in 1..65_536 -> {
+                val body = ByteArray(length).also { var read = 0; while (read < length) read += input.read(it, read, length - read).also { n -> if (n < 0) return } }
+                val conf = URLDecoder.decode(String(body).substringAfter("conf="), "UTF-8")
+                onConf(conf)
+                "200 OK" to PAGE.replace("{{body}}", "<p>Inviato. Controlla la TV.</p>")
+            }
+            else -> "200 OK" to PAGE.replace("{{body}}", FORM)
+        }
+        val bytes = reply.second.toByteArray()
+        socket.getOutputStream().apply {
+            write("HTTP/1.1 ${reply.first}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
+            write(bytes)
+            flush()
+        }
+    }
+
+    private fun readLine(input: java.io.InputStream): String? {
+        val sb = StringBuilder()
+        while (true) {
+            val c = input.read()
+            if (c < 0) return if (sb.isEmpty()) null else sb.toString()
+            if (c == '\n'.code) return sb.toString().trimEnd('\r')
+            if (sb.length > 8192) return null
+            sb.append(c.toChar())
+        }
+    }
+
+    fun close() = server.close()
+
+    companion object {
+        fun lanAddress(): String? = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+            .filter { it.isUp && !it.isLoopback && !it.name.startsWith("tun") }
+            .flatMap { it.inetAddresses.toList() }
+            .firstOrNull { it is Inet4Address && it.isSiteLocalAddress }?.hostAddress
+
+        private const val FORM = """<p>Scegli il file <b>.conf</b> di Surfshark (WireGuard) oppure incollalo qui sotto.</p>
+<input type="file" accept=".conf,text/plain" onchange="this.files[0].text().then(t=>document.getElementById('c').value=t)">
+<form method="post"><textarea id="c" name="conf" rows="12" placeholder="[Interface]..."></textarea><button>Invia alla TV</button></form>"""
+
+        private const val PAGE = """<!doctype html><html lang="it"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vuppienne</title>
+<style>body{font-family:system-ui,sans-serif;background:#0b1020;color:#fff;max-width:560px;margin:auto;padding:24px}
+textarea{width:100%;box-sizing:border-box;margin:12px 0;background:#161c2e;color:#fff;border:1px solid #2a3350;border-radius:12px;padding:10px;font-family:monospace}
+button{width:100%;padding:14px;border:0;border-radius:14px;background:linear-gradient(135deg,#4a5cf7,#16c4b4);color:#fff;font-size:17px}</style>
+</head><body><h1>Vuppienne</h1>{{body}}</body></html>"""
+    }
+}
