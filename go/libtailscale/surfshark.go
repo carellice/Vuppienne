@@ -24,6 +24,7 @@ import (
 	"github.com/tailscale/wireguard-go/device"
 	"github.com/tailscale/wireguard-go/tun"
 
+	"vuppienne/snat"
 	"vuppienne/surfconf"
 )
 
@@ -126,25 +127,15 @@ func resolveEndpoint(hostport string) (netip.AddrPort, error) {
 // tailscaleRoutes holds the destinations that belong to Tailscale, set by updateTUN.
 var tailscaleRoutes atomic.Pointer[[]netip.Prefix]
 
-func toTailscale(pkt []byte) bool {
-	var dst netip.Addr
-	switch {
-	case len(pkt) >= 20 && pkt[0]>>4 == 4:
-		dst = netip.AddrFrom4([4]byte(pkt[16:20]))
-	case len(pkt) >= 40 && pkt[0]>>4 == 6:
-		dst = netip.AddrFrom16([16]byte(pkt[24:40]))
-	default:
-		return true
-	}
-	if routes := tailscaleRoutes.Load(); routes != nil {
-		for _, r := range *routes {
-			if r.Contains(dst) {
-				return true
-			}
-		}
-	}
-	return false
-}
+// With both VPNs on, the Android VPN carries only Tailscale's IPv4 address: Linux
+// takes an interface's first address as the source for every route, so two
+// addresses would send tailnet packets from Surfshark's address and Tailscale
+// would drop them. Packets to and from Surfshark are translated instead; the
+// Surfshark server only ever talks to our one address, so a fixed 1:1 mapping
+// needs no connection tracking.
+type nat struct{ tailscale, surfshark netip.Addr }
+
+var surfNAT atomic.Pointer[nat]
 
 // splitTUN is the device the Tailscale engine reads: it keeps only packets for
 // Tailscale and diverts the rest to Surfshark while Surfshark is on.
@@ -187,8 +178,12 @@ type surfTUN struct {
 }
 
 func (t *surfTUN) inject(pkt []byte) {
+	pkt = append([]byte(nil), pkt...)
+	if n := surfNAT.Load(); n != nil {
+		snat.Rewrite(pkt, true, n.tailscale, n.surfshark)
+	}
 	select {
-	case t.in <- append([]byte(nil), pkt...):
+	case t.in <- pkt:
 	default: // full: drop, like a busy link
 	}
 }
@@ -226,7 +221,14 @@ func (t *surfTUN) Read(slab []byte, packets []tun.ReadPacket) (int, error) {
 	}
 }
 
-func (t *surfTUN) Write(bufs [][]byte, offset int) (int, error) { return t.out.Write(bufs, offset) }
+func (t *surfTUN) Write(bufs [][]byte, offset int) (int, error) {
+	if n := surfNAT.Load(); n != nil {
+		for _, b := range bufs {
+			snat.Rewrite(b[offset:], false, n.surfshark, n.tailscale)
+		}
+	}
+	return t.out.Write(bufs, offset)
+}
 func (t *surfTUN) MTU() (int, error)                            { return defaultMTU, nil }
 func (t *surfTUN) Name() (string, error)                        { return "surfshark", nil }
 func (t *surfTUN) Events() <-chan tun.Event                     { return t.events }

@@ -198,27 +198,33 @@ func (b *backend) updateTUN(rcfg *router.Config, dcfg *dns.OSConfig) error {
 		b.logger.Logf("updateTUN: effective routes v6: %v", prefixesV6)
 	}
 
-	if surf != nil {
-		// Surfshark's address goes first: Linux picks the first address as the
-		// source for destinations that match no address prefix, that is the internet.
-		for _, addr := range surf.conf.Addresses {
-			if err := builder.AddAddress(addr.Addr().String(), int32(addr.Bits())); err != nil {
-				return err
-			}
+	// Surfshark's own address is used only when Tailscale has none; otherwise
+	// Surfshark traffic is translated to and from Tailscale's address (see surfNAT).
+	var tsV4 netip.Addr
+	for _, addr := range rcfg.LocalAddrs {
+		if addr.Addr().Is4() {
+			tsV4 = addr.Addr()
+			break
 		}
 	}
-	for _, addr := range rcfg.LocalAddrs {
-		bits := addr.Bits()
-		if surf != nil {
-			// widen Tailscale's address to the tailnet range so Linux picks it as
-			// the source for tailnet destinations
-			if addr.Addr().Is4() && tsCGNAT.Contains(addr.Addr()) {
-				bits = tsCGNAT.Bits()
-			} else if tsULA.Contains(addr.Addr()) {
-				bits = tsULA.Bits()
+	addrs := rcfg.LocalAddrs
+	surfNAT.Store(nil)
+	if surf != nil {
+		var ssV4 netip.Addr
+		for _, a := range surf.conf.Addresses {
+			if a.Addr().Is4() {
+				ssV4 = a.Addr()
+				break
 			}
 		}
-		if err := builder.AddAddress(addr.Addr().String(), int32(bits)); err != nil {
+		if tsV4.IsValid() && ssV4.IsValid() {
+			surfNAT.Store(&nat{tailscale: tsV4, surfshark: ssV4})
+		} else if !tsV4.IsValid() {
+			addrs = append(append([]netip.Prefix(nil), surf.conf.Addresses...), rcfg.LocalAddrs...)
+		}
+	}
+	for _, addr := range addrs {
+		if err := builder.AddAddress(addr.Addr().String(), int32(addr.Bits())); err != nil {
 			return err
 		}
 	}
@@ -304,8 +310,6 @@ func (b *backend) NetworkChanged(ifname string) {
 }
 
 var (
-	tsCGNAT = netip.MustParsePrefix("100.64.0.0/10")
-	tsULA   = netip.MustParsePrefix("fd7a:115c:a1e0::/48")
 	// MagicDNS forwards other names from protected sockets, outside Surfshark;
 	// with Surfshark on it uses Cloudflare, which Tailscale queries over DoH.
 	cloudflareDNS = []netip.Addr{netip.MustParseAddr("1.1.1.1"), netip.MustParseAddr("1.0.0.1")}
