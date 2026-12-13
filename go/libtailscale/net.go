@@ -127,6 +127,9 @@ func (b *backend) updateTUN(rcfg *router.Config, dcfg *dns.OSConfig) error {
 			nameservers = googleDNSServers
 		}
 		for _, dns := range nameservers {
+			if surf != nil && dns.Is6() {
+				continue // no IPv6 on the VPN while Surfshark is on
+			}
 			if err := builder.AddDNSServer(dns.String()); err != nil {
 				return err
 			}
@@ -224,6 +227,11 @@ func (b *backend) updateTUN(rcfg *router.Config, dcfg *dns.OSConfig) error {
 		}
 		if tsV4.IsValid() && ssV4.IsValid() {
 			surfNAT.Store(&nat{tailscale: tsV4, surfshark: ssV4})
+			// IPv4 only: Surfshark carries no IPv6, so a Tailscale IPv6 address
+			// would make apps try IPv6 to the internet and hang until they gave up.
+			// With no IPv6 address the ::/0 route blocks IPv6 at once and apps
+			// fall back to IPv4; the tailnet answers on IPv4 too.
+			addrs = []netip.Prefix{netip.PrefixFrom(tsV4, tsV4.BitLen())}
 		} else if !tsV4.IsValid() {
 			addrs = append(append([]netip.Prefix(nil), surf.conf.Addresses...), rcfg.LocalAddrs...)
 		}
@@ -233,7 +241,7 @@ func (b *backend) updateTUN(rcfg *router.Config, dcfg *dns.OSConfig) error {
 			return err
 		}
 	}
-	b.logger.Logf("updateTUN: added %d local addrs", len(rcfg.LocalAddrs))
+	b.logger.Logf("updateTUN: added local addrs %v, surfshark=%v nat=%v", addrs, surf != nil, surfNAT.Load())
 
 	parcelFD, err := builder.Establish()
 	if err != nil {

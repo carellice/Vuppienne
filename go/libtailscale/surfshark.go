@@ -137,11 +137,52 @@ type nat struct{ tailscale, surfshark netip.Addr }
 
 var surfNAT atomic.Pointer[nat]
 
+func toTailscale(pkt []byte) bool {
+	var dst netip.Addr
+	switch {
+	case len(pkt) >= 20 && pkt[0]>>4 == 4:
+		dst = netip.AddrFrom4([4]byte(pkt[16:20]))
+	case len(pkt) >= 40 && pkt[0]>>4 == 6:
+		dst = netip.AddrFrom16([16]byte(pkt[24:40]))
+	default:
+		return true
+	}
+	if routes := tailscaleRoutes.Load(); routes != nil {
+		for _, r := range *routes {
+			if r.Contains(dst) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // splitTUN is the device the Tailscale engine reads: it keeps only packets for
 // Tailscale and diverts the rest to Surfshark while Surfshark is on.
 type splitTUN struct {
 	*multiTUN
 	b *backend
+}
+
+// Packet counts for the diagnostics log.
+var tailnetOut, tailnetIn, surfOut, surfIn atomic.Uint64
+
+func init() {
+	go func() {
+		var last [4]uint64
+		for range time.Tick(30 * time.Second) {
+			now := [4]uint64{tailnetOut.Load(), tailnetIn.Load(), surfOut.Load(), surfIn.Load()}
+			if now != last {
+				log.Printf("vuppienne: packets tailnet out=%d in=%d, surfshark out=%d in=%d", now[0], now[1], now[2], now[3])
+				last = now
+			}
+		}
+	}()
+}
+
+func (s *splitTUN) Write(bufs [][]byte, offset int) (int, error) {
+	tailnetIn.Add(uint64(len(bufs)))
+	return s.multiTUN.Write(bufs, offset)
 }
 
 func (s *splitTUN) Read(slab []byte, packets []tun.ReadPacket) (int, error) {
@@ -157,8 +198,10 @@ func (s *splitTUN) Read(slab []byte, packets []tun.ReadPacket) (int, error) {
 			if toTailscale(pkt) {
 				packets[kept] = p
 				kept++
+				tailnetOut.Add(1)
 			} else {
 				surf.tun.inject(pkt)
+				surfOut.Add(1)
 			}
 		}
 		if kept > 0 || err != nil {
@@ -222,6 +265,7 @@ func (t *surfTUN) Read(slab []byte, packets []tun.ReadPacket) (int, error) {
 }
 
 func (t *surfTUN) Write(bufs [][]byte, offset int) (int, error) {
+	surfIn.Add(uint64(len(bufs)))
 	if n := surfNAT.Load(); n != nil {
 		for _, b := range bufs {
 			snat.Rewrite(b[offset:], false, n.surfshark, n.tailscale)

@@ -146,6 +146,42 @@ object Vpn {
         if (state.value.service) context.startService(Intent(context, VuppienneService::class.java).setAction(VuppienneService.ACTION_STOP))
     }
 
+    /** Quick checks through the VPN, as any app would see it, for the diagnostics report. */
+    fun selfTest(): String {
+        val out = StringBuilder("== Test ==\n")
+        fun ping(ip: String) {
+            val r = runCatching {
+                val p = ProcessBuilder(if (':' in ip) "ping6" else "ping", "-c", "2", "-W", "2", ip).redirectErrorStream(true).start()
+                p.inputStream.bufferedReader().use { it.readText() }.lines().firstOrNull { "received" in it } ?: "nessuna risposta"
+            }.getOrElse { "errore ${it.message}" }
+            out.append("ping $ip: $r\n")
+        }
+        val status = runCatching { JSONObject(api("GET", "status")) }.getOrNull()
+        val self = status?.optJSONObject("Self")
+        out.append("io: ${self?.optJSONArray("TailscaleIPs")} ${self?.text("DNSName")}\n")
+        ping("100.100.100.100")
+        val peers = status?.optJSONObject("Peer")
+        val online = peers?.keys()?.asSequence()?.mapNotNull { peers.optJSONObject(it) }
+            ?.filter { it.optBoolean("Online") }?.take(3)?.toList().orEmpty()
+        out.append("dispositivi online: ${online.size} di ${peers?.length() ?: 0}\n")
+        for (peer in online) {
+            val ip = peer.optJSONArray("TailscaleIPs")?.optString(0) ?: continue
+            out.append("- ${peer.text("HostName")} $ip ${peer.text("Relay") ?: ""} ${peer.text("CurAddr") ?: ""}\n")
+            ping(ip)
+            peer.text("DNSName")?.trimEnd('.')?.let { name ->
+                val r = runCatching { java.net.InetAddress.getAllByName(name).joinToString { it.hostAddress ?: "" } }.getOrElse { "errore ${it.message}" }
+                out.append("dns $name: $r\n")
+            }
+        }
+        val exit = runCatching {
+            val c = java.net.URL("https://1.1.1.1/cdn-cgi/trace").openConnection() as java.net.HttpURLConnection
+            c.connectTimeout = 5000; c.readTimeout = 5000
+            c.inputStream.bufferedReader().use { it.readText() }.lines().filter { it.startsWith("ip=") || it.startsWith("loc=") }.joinToString(" ")
+        }.getOrElse { "errore ${it.message}" }
+        out.append("internet: $exit\n")
+        return out.toString()
+    }
+
     fun statusText(s: State): Pair<String, String> = when {
         s.tailscaleOn && s.surfshark -> "Tutto acceso" to "Tailnet e traffico protetto insieme"
         s.tailscaleOn -> "Tailscale attivo" to (s.ip?.let { "Connesso alla tailnet · $it" } ?: "Connessione alla tailnet…")

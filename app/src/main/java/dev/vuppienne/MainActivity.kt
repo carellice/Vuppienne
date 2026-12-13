@@ -343,14 +343,17 @@ class MainActivity : ComponentActivity() {
 
     /** This app's own log (the VPN engine writes there), to send when something does not work. */
     private fun shareLog() = work {
+        message = "Preparo la diagnostica…"
+        val report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Vpn.selfTest() }
         val log = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-t", "4000", "--pid", android.os.Process.myPid().toString()))
+            // only the engine's lines: the end of the log is what matters
+            Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-t", "1500", "-s", "gojni"))
                 .inputStream.bufferedReader().use { it.readText() }
         }
         val s = Vpn.state.value
         val head = "Vuppienne ${packageManager.getPackageInfo(packageName, 0).versionName} · Android ${Build.VERSION.RELEASE}\n" +
-            "Tailscale: ${s.tailscale} · Surfshark: ${s.surfshark}\n\n"
-        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, head + log.takeLast(400_000)), "Diagnostica Vuppienne"))
+            "Tailscale: ${s.tailscale} · Surfshark: ${s.surfshark}\n\n$report\n"
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, head + log.takeLast(200_000)), "Diagnostica Vuppienne"))
     }
 
     @Composable
