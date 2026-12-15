@@ -41,6 +41,12 @@ public sealed partial class MainWindow : Window
         timer.Tick += async (_, _) => { if (!busy) await Refresh(); };
         timer.Start();
         _ = Refresh();
+        var (startup, startupTray) = Startup.Read();
+        rendering = true;
+        StartupSwitch.IsOn = startup;
+        StartupTray.IsChecked = startupTray;
+        StartupTray.IsEnabled = startup;
+        rendering = false;
         CheckUpdate.Content = $"Cerca aggiornamenti · {Updater.Current}";
         _ = FindUpdate(quiet: true);
     }
@@ -95,6 +101,19 @@ public sealed partial class MainWindow : Window
             UpdateBar.Severity = InfoBarSeverity.Error;
             UpdateBar.Message = ex.Message;
             UpdateButton.IsEnabled = true;
+        }
+    }
+
+    void Startup_Changed(object sender, RoutedEventArgs e)
+    {
+        if (rendering) return;
+        StartupTray.IsEnabled = StartupSwitch.IsOn;
+        try { Startup.Set(StartupSwitch.IsOn, StartupTray.IsChecked == true); }
+        catch (Exception ex)
+        {
+            Error.Title = "Avvio con Windows non cambiato";
+            Error.Message = ex.Message;
+            Error.IsOpen = true;
         }
     }
 

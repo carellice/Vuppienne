@@ -94,6 +94,15 @@
                 <TextBlock Style="{StaticResource Secondary}">
                     Surfshark: dal sito Surfshark apri VPN → Configurazione manuale → WireGuard e genera una coppia di chiavi. Inserisci qui la chiave privata e scegli il server, oppure scarica il file .conf e importalo.
                 </TextBlock>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel Spacing="6">
+                        <Grid>
+                            <TextBlock Text="Avvia con Windows" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                            <ToggleSwitch x:Name="StartupSwitch" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" Toggled="Startup_Changed" />
+                        </Grid>
+                        <CheckBox x:Name="StartupTray" Content="Nascosto nell'area di notifica, senza aprire la finestra" IsEnabled="False" Click="Startup_Changed" />
+                    </StackPanel>
+                </Border>
                 <InfoBar x:Name="Error" Severity="Error" IsOpen="False" />
                 <InfoBar x:Name="UpdateBar" Severity="Informational" IsOpen="False" Title="Aggiornamento disponibile">
                     <InfoBar.ActionButton>

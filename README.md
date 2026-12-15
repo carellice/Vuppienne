@@ -34,6 +34,8 @@ Su Android il telefono diventa un nuovo dispositivo della tua tailnet: l'app Tai
 
 **Windows.** Vuppienne comanda l'app Tailscale ufficiale (`tailscale up` / `down`) e un tunnel di WireGuard per Windows con la configurazione Surfshark (chiave privata + server, oppure file `.conf`). Su Windows le due VPN possono stare accese insieme anche separate. Per Surfshark premi **Chiave e server…**: incolla la chiave e accendi **⚡ Il più veloce** (puoi escludere uno o più paesi, con la ricerca), oppure scegli un server fisso.
 
+In basso **Avvia con Windows** fa partire Vuppienne all'accesso, senza la richiesta dei permessi; con **Nascosto nell'area di notifica** parte solo con l'icona vicino all'orologio, senza aprire la finestra.
+
 ## Primo avvio
 
 1. **Tailscale:** tocca la scheda Tailscale e accedi. Sul telefono si apre il browser; sulla TV compare un codice QR da inquadrare con il telefono.

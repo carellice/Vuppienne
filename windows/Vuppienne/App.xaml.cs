@@ -11,6 +11,7 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Window = new MainWindow();
-        Window.Activate();
+        // started with Windows in the tray: the window opens from the tray icon
+        if (!Environment.GetCommandLineArgs().Contains(Startup.TrayArg)) Window.Activate();
     }
 }
