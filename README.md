@@ -32,7 +32,7 @@ La notifica mostra lo stato e ha il tasto **Spegni**.
 
 Su Android il telefono diventa un nuovo dispositivo della tua tailnet: l'app Tailscale ufficiale non serve più (tienila spenta).
 
-**Windows.** Vuppienne comanda l'app Tailscale ufficiale (`tailscale up` / `down`) e un tunnel di WireGuard per Windows con la configurazione Surfshark (chiave privata + server, oppure file `.conf`). Su Windows le due VPN possono stare accese insieme anche separate.
+**Windows.** Vuppienne comanda l'app Tailscale ufficiale (`tailscale up` / `down`) e un tunnel di WireGuard per Windows con la configurazione Surfshark (chiave privata + server, oppure file `.conf`). Su Windows le due VPN possono stare accese insieme anche separate. Per Surfshark premi **Chiave e server…**: incolla la chiave e accendi **⚡ Il più veloce** (puoi escludere uno o più paesi, con la ricerca), oppure scegli un server fisso.
 
 ## Primo avvio
 

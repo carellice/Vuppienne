@@ -83,7 +83,7 @@
                             <TextBlock x:Name="SurfsharkText" Text="…" Style="{StaticResource Secondary}" />
                             <HyperlinkButton x:Name="WireGuardGet" Content="Installa WireGuard" Padding="0" Visibility="Collapsed" NavigateUri="https://www.wireguard.com/install/" />
                             <StackPanel Orientation="Horizontal" Spacing="16">
-                                <HyperlinkButton Content="Inserisci la chiave…" Padding="0" Click="Manual_Click" />
+                                <HyperlinkButton Content="Chiave e server…" Padding="0" Click="Manual_Click" />
                                 <HyperlinkButton x:Name="ImportButton" Content="Importa file .conf…" Padding="0" Click="Import_Click" />
                             </StackPanel>
                         </StackPanel>

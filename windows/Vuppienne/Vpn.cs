@@ -86,10 +86,8 @@ static class Vpn
 
     public record Server(string Country, string Location, string Host, string PublicKey, int Load = 0)
     {
-        public override string ToString() => Host == FastestHost ? "⚡ Il più veloce" : $"{Country} · {Location}";
+        public override string ToString() => $"{Country} · {Location}";
     }
-
-    public const string FastestHost = "fastest";
 
     /// The fastest server, like Surfshark's "Fastest server": the shortest TCP connect time (port 1443, Surfshark's
     /// OpenVPN TCP, answers on every server; WireGuard's UDP can't be timed without a handshake), skipping busy ones
