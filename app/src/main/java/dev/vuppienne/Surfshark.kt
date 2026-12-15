@@ -7,7 +7,7 @@ import org.json.JSONArray
 
 /** Surfshark's server list and the WireGuard config built from a private key, for manual setup. */
 object Surfshark {
-    data class Server(val country: String, val code: String, val location: String, val host: String, val publicKey: String) {
+    data class Server(val country: String, val code: String, val location: String, val host: String, val publicKey: String, val load: Int = 0) {
         val label get() = "${flag(code)} $country · $location"
     }
 
@@ -23,10 +23,40 @@ object Surfshark {
         val json = JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
         servers = (0 until json.length()).map { json.getJSONObject(it) }
             .filter { it.optString("pubKey").isNotEmpty() && it.optString("connectionName").isNotEmpty() }
-            .map { Server(it.optString("country"), it.optString("countryCode"), it.optString("location"), it.getString("connectionName"), it.getString("pubKey")) }
+            .map { Server(it.optString("country"), it.optString("countryCode"), it.optString("location"), it.getString("connectionName"), it.getString("pubKey"), it.optInt("load")) }
             .sortedWith(compareBy({ it.country }, { it.location }))
         return servers
     }
+
+    /** One entry per country, for the "exclude a country" choice. */
+    fun countries(list: List<Server> = servers) = list.distinctBy { it.code }.map { it.code to "${flag(it.code)} ${it.country}" }
+
+    /**
+     * The fastest server, like Surfshark's own "Fastest server": the shortest TCP connect time to each server
+     * (WireGuard's UDP can't be timed without a handshake), skipping busy ones (load 85+) and the excluded country.
+     * Blocking: call off the main thread, with Surfshark off, or the times go through the tunnel.
+     */
+    fun fastest(exclude: String?): Server {
+        val pool = load().filter { !it.code.equals(exclude, ignoreCase = true) }
+        val candidates = pool.filter { it.load < 85 }.ifEmpty { pool }
+        val executor = java.util.concurrent.Executors.newFixedThreadPool(32)
+        try {
+            val times = executor.invokeAll(candidates.map { s -> java.util.concurrent.Callable { s to connectMs(s.host) } })
+                .mapNotNull { runCatching { it.get() }.getOrNull() }
+            return times.filter { it.second != null }.minWithOrNull(compareBy({ it.second }, { it.first.load }))?.first
+                ?: throw Exception("Nessun server Surfshark raggiungibile")
+        } finally { executor.shutdownNow() }
+    }
+
+    // Port 1443 is Surfshark's OpenVPN TCP: it answers on every server. DNS is resolved first, so only the connect counts.
+    private fun connectMs(host: String): Long? = runCatching {
+        val address = java.net.InetAddress.getByName(host)
+        java.net.Socket().use { socket ->
+            val start = System.nanoTime()
+            socket.connect(java.net.InetSocketAddress(address, 1443), 2_000)
+            (System.nanoTime() - start) / 1_000_000
+        }
+    }.getOrNull()
 
     // Surfshark's manual WireGuard setup: same address and DNS for every account
     fun conf(privateKey: String, server: Server) = """

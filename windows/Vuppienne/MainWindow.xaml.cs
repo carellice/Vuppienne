@@ -133,6 +133,8 @@ public sealed partial class MainWindow : Window
     {
         var key = new TextBox { Header = "Chiave privata", PlaceholderText = "Incolla la chiave privata di Surfshark", Text = Vpn.Saved(@"^\s*PrivateKey\s*=\s*(\S+)") ?? "" };
         var list = new ComboBox { Header = "Server", PlaceholderText = "Carico i server…", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var exclude = new ComboBox { Header = "Con il più veloce, escludi un paese", HorizontalAlignment = HorizontalAlignment.Stretch, Visibility = Visibility.Collapsed };
+        list.SelectionChanged += (_, _) => exclude.Visibility = list.SelectedItem is Vpn.Server { Host: Vpn.FastestHost } ? Visibility.Visible : Visibility.Collapsed;
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
@@ -148,15 +150,23 @@ public sealed partial class MainWindow : Window
                     new TextBlock { Text = "Sul sito Surfshark: VPN → Configurazione manuale → WireGuard → genera una coppia di chiavi. Incolla la chiave privata e scegli il server.", TextWrapping = TextWrapping.Wrap },
                     key,
                     list,
+                    exclude,
                 },
             },
         };
-        _ = LoadServers(list);
+        _ = LoadServers(list, exclude);
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         try
         {
             if (list.SelectedItem is not Vpn.Server server) throw new Exception("Scegli un server.");
-            Vpn.SaveSurfshark(Vpn.ManualConf(key.Text, server));
+            if (server.Host == Vpn.FastestHost)
+            {
+                var country = exclude.SelectedIndex > 0 ? (string)exclude.SelectedItem : "";
+                Vpn.ManualConf(key.Text, server); // checks the key before measuring
+                if (surfshark) await Vpn.SetSurfshark(false); // measured outside the tunnel
+                Vpn.SaveSurfshark(Vpn.ManualConf(key.Text, await Vpn.Fastest(country)), country);
+            }
+            else Vpn.SaveSurfshark(Vpn.ManualConf(key.Text, server));
         }
         catch (Exception ex)
         {
@@ -168,14 +178,19 @@ public sealed partial class MainWindow : Window
         if (surfshark) await Apply(null, true); else Render();
     }
 
-    static async Task LoadServers(ComboBox list)
+    static async Task LoadServers(ComboBox list, ComboBox exclude)
     {
         try
         {
             var servers = await Vpn.Servers();
-            list.ItemsSource = servers;
+            var fastest = new Vpn.Server("", "", Vpn.FastestHost, "");
+            list.ItemsSource = servers.Prepend(fastest).ToList();
+            var countries = servers.Select(s => s.Country).Distinct().ToList();
+            exclude.ItemsSource = countries.Prepend("Nessuno").ToList();
+            exclude.SelectedIndex = Math.Max(0, countries.IndexOf(Vpn.FastestExclude ?? "") + 1);
             var host = Vpn.Saved(@"^\s*Endpoint\s*=\s*([^:\s]+)");
-            list.SelectedItem = servers.FirstOrDefault(s => s.Host == host) ?? servers.FirstOrDefault(s => s.Host.StartsWith("it-mil"));
+            list.SelectedItem = Vpn.FastestExclude != null ? fastest
+                : servers.FirstOrDefault(s => s.Host == host) ?? servers.FirstOrDefault(s => s.Host.StartsWith("it-mil"));
             list.PlaceholderText = "Scegli il server";
         }
         catch (Exception)

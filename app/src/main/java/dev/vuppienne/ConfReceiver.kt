@@ -12,13 +12,17 @@ import kotlin.concurrent.thread
  * the phone opens the shown address and sends the Surfshark .conf.
  * Runs only while the import dialog is open; the random path is the password.
  */
-class ConfReceiver(private val onConf: (String) -> Unit) {
-    /** The posted form: a whole .conf, or a private key and a server from the list. */
-    private fun confFrom(form: Map<String, String>): String? {
-        form["conf"]?.takeIf { it.isNotBlank() }?.let { return it }
+class ConfReceiver(private val onConf: (String, String?) -> Unit) {
+    /** The posted form: a whole .conf, or a private key and a server from the list (or the fastest, see Vpn.fastest). */
+    private fun confFrom(form: Map<String, String>): Pair<String, String?>? {
+        form["conf"]?.takeIf { it.isNotBlank() }?.let { return it to null }
         val key = form["key"]?.takeIf { it.isNotBlank() } ?: return null
+        if (form["server"] == FASTEST) {
+            val exclude = form["exclude"].orEmpty()
+            return runCatching { Surfshark.conf(key, Surfshark.fastest(exclude.ifEmpty { null })) to exclude }.getOrNull()
+        }
         val server = Surfshark.servers.firstOrNull { it.host == form["server"] } ?: return null
-        return Surfshark.conf(key, server)
+        return Surfshark.conf(key, server) to null
     }
 
     private val server = ServerSocket(0)
@@ -52,7 +56,7 @@ class ConfReceiver(private val onConf: (String) -> Unit) {
                 val conf = confFrom(form)
                 if (conf == null) "200 OK" to PAGE.replace("{{body}}", "<p>Manca qualcosa: incolla la chiave e scegli il server, oppure il file .conf.</p>" + form(url.orEmpty()))
                 else {
-                    onConf(conf)
+                    onConf(conf.first, conf.second)
                     "200 OK" to PAGE.replace("{{body}}", "<p>Inviato. Controlla lo schermo di Vuppienne.</p>")
                 }
             }
@@ -95,14 +99,18 @@ class ConfReceiver(private val onConf: (String) -> Unit) {
 <a class="b" href="${html(copy)}">Copia dal telefono</a>
 <h2>Oppure inseriscili a mano</h2>"""
             val options = Surfshark.servers.joinToString("") { "<option value=\"${html(it.host)}\">${html(it.label)}</option>" }
+            val countries = Surfshark.countries().joinToString("") { (code, name) -> "<option value=\"${html(code)}\">${html(name)}</option>" }
             val manual = if (options.isEmpty()) "" else """<h2>Chiave privata</h2>
 <p>Su Surfshark: VPN → Configurazione manuale → WireGuard → genera una coppia di chiavi. Incolla la chiave privata e scegli il server.</p>
-<form method="post"><input name="key" placeholder="Chiave privata" autocomplete="off"><select name="server">$options</select><button>Invia</button></form>
+<form method="post"><input name="key" placeholder="Chiave privata" autocomplete="off"><select name="server"><option value="$FASTEST">⚡ Il più veloce</option>$options</select>
+<select name="exclude"><option value="">Col più veloce: non escludere nessun paese</option>$countries</select><button>Invia</button></form>
 <h2>Oppure il file .conf</h2>"""
             return phone + manual + """<p>Scegli il file <b>.conf</b> di Surfshark (WireGuard) oppure incollalo qui sotto.</p>
 <input type="file" accept=".conf,text/plain" onchange="this.files[0].text().then(t=>document.getElementById('c').value=t)">
 <form method="post"><textarea id="c" name="conf" rows="10" placeholder="[Interface]..."></textarea><button>Invia</button></form>"""
         }
+
+        const val FASTEST = "fastest"
 
         private const val PAGE = """<!doctype html><html lang="it"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vuppienne</title>
 <style>body{font-family:system-ui,sans-serif;background:#0b1020;color:#fff;max-width:560px;margin:auto;padding:24px}

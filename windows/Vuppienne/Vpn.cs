@@ -14,6 +14,9 @@ static class Vpn
     static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vuppienne");
     public static string ConfPath => Path.Combine(Dir, "surfshark.conf");
     const string Tunnel = "surfshark";
+    /// "Fastest server" mode: the file holds the excluded country (empty for none); no file = a fixed server.
+    static string FastestPath => Path.Combine(Dir, "fastest.txt");
+    public static string? FastestExclude => File.Exists(FastestPath) ? File.ReadAllText(FastestPath) : null;
 
     public static bool HasTailscale => File.Exists(TailscaleExe);
     public static bool HasWireGuard => File.Exists(WireGuardExe);
@@ -59,6 +62,11 @@ static class Vpn
     {
         // a stopped tunnel service would block a new install: always remove it first
         var (code, output) = await Run(WireGuardExe, $"/uninstalltunnelservice {Tunnel}");
+        // fastest mode: pick again now that the tunnel is down, so the times are measured outside it
+        if (on && FastestExclude is string exclude && Saved(@"^\s*PrivateKey\s*=\s*(\S+)") is string key)
+        {
+            try { SaveSurfshark(ManualConf(key, await Fastest(exclude)), exclude); } catch (Exception) { /* keep the last server */ }
+        }
         if (on) (code, output) = await Run(WireGuardExe, $"/installtunnelservice \"{ConfPath}\"");
         if (on && code != 0) throw new Exception(output.Trim());
     }
@@ -68,16 +76,46 @@ static class Vpn
     /// more specific 100.64.0.0/10 route keeps the tailnet working.
     public static void ImportSurfshark(string source) => SaveSurfshark(File.ReadAllText(source));
 
-    public static void SaveSurfshark(string text)
+    public static void SaveSurfshark(string text, string? fastestExclude = null)
     {
         if (!text.Contains("[Interface]") || !text.Contains("[Peer]")) throw new Exception("Non è un file di configurazione WireGuard.");
         Directory.CreateDirectory(Dir);
         File.WriteAllText(ConfPath, SplitDefaultRoute(text));
+        if (fastestExclude != null) File.WriteAllText(FastestPath, fastestExclude); else File.Delete(FastestPath);
     }
 
-    public record Server(string Country, string Location, string Host, string PublicKey)
+    public record Server(string Country, string Location, string Host, string PublicKey, int Load = 0)
     {
-        public override string ToString() => $"{Country} · {Location}";
+        public override string ToString() => Host == FastestHost ? "⚡ Il più veloce" : $"{Country} · {Location}";
+    }
+
+    public const string FastestHost = "fastest";
+
+    /// The fastest server, like Surfshark's "Fastest server": the shortest TCP connect time (port 1443, Surfshark's
+    /// OpenVPN TCP, answers on every server; WireGuard's UDP can't be timed without a handshake), skipping busy ones
+    /// (load 85+) and the excluded country.
+    public static async Task<Server> Fastest(string exclude)
+    {
+        var pool = (await Servers()).Where(s => s.Country != exclude).ToList();
+        var free = pool.Where(s => s.Load < 85).ToList();
+        var candidates = free.Count > 0 ? free : pool;
+        var times = await Task.WhenAll(candidates.Select(async s => (s, ms: await ConnectMs(s.Host))));
+        return times.Where(t => t.ms != null).OrderBy(t => t.ms).ThenBy(t => t.s.Load).Select(t => t.s).FirstOrDefault()
+            ?? throw new Exception("Nessun server Surfshark raggiungibile.");
+    }
+
+    static async Task<long?> ConnectMs(string host)
+    {
+        try
+        {
+            var address = (await System.Net.Dns.GetHostAddressesAsync(host)).First(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork);
+            using var socket = new System.Net.Sockets.TcpClient();
+            using var timeout = new CancellationTokenSource(2000);
+            var watch = Stopwatch.StartNew();
+            await socket.ConnectAsync(address, 1443, timeout.Token);
+            return watch.ElapsedMilliseconds;
+        }
+        catch (Exception) { return null; }
     }
 
     static List<Server>? servers;
@@ -89,7 +127,8 @@ static class Vpn
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         using var json = JsonDocument.Parse(await http.GetStringAsync("https://api.surfshark.com/v4/server/clusters/generic"));
         servers = json.RootElement.EnumerateArray()
-            .Select(e => new Server(Str(e, "country"), Str(e, "location"), Str(e, "connectionName"), Str(e, "pubKey")))
+            .Select(e => new Server(Str(e, "country"), Str(e, "location"), Str(e, "connectionName"), Str(e, "pubKey"),
+                e.TryGetProperty("load", out var l) && l.ValueKind == JsonValueKind.Number ? l.GetInt32() : 0))
             .Where(s => s.Host != "" && s.PublicKey != "")
             .OrderBy(s => s.Country).ThenBy(s => s.Location).ToList();
         return servers;

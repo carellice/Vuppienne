@@ -261,8 +261,8 @@ class MainActivity : ComponentActivity() {
         Vpn.login(this)
     }
 
-    private fun save(text: String) = work {
-        Vpn.saveConf(text)
+    private fun save(text: String, fastest: String? = null) = work {
+        Vpn.saveConf(text, fastest)
         hasConf = true
         country = Surfshark.country(Surfshark.hostOf(text))
         importing = false
@@ -579,11 +579,12 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun ImportDialog() {
-        val receiver = remember { runCatching { ConfReceiver { text -> runOnUiThread { save(text) } } }.getOrNull() }
+        val receiver = remember { runCatching { ConfReceiver { text, fastest -> runOnUiThread { save(text, fastest) } } }.getOrNull() }
         DisposableEffect(Unit) { onDispose { receiver?.close() } }
         val saved = remember { runCatching { Vpn.conf.readText() }.getOrNull() }
         var key by remember { mutableStateOf(Surfshark.keyOf(saved) ?: "") }
-        var host by remember { mutableStateOf(Surfshark.hostOf(saved)) }
+        var host by remember { mutableStateOf(if (Vpn.fastest != null) ConfReceiver.FASTEST else Surfshark.hostOf(saved)) }
+        var exclude by remember { mutableStateOf(Vpn.fastest.orEmpty()) }
         var query by remember { mutableStateOf("") }
         var servers by remember { mutableStateOf(Surfshark.servers) }
         var loadError by remember { mutableStateOf(false) }
@@ -604,27 +605,61 @@ class MainActivity : ComponentActivity() {
                     color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, textAlign = TextAlign.Center,
                 )
             } else {
-                Field(query, { query = it }, "Cerca paese o città")
-                val shown = servers.filter { query.isBlank() || it.label.contains(query.trim(), ignoreCase = true) }
+                val fastest = host == ConfReceiver.FASTEST
+                Focusable(
+                    RoundedCornerShape(12.dp), if (fastest) Teal.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.04f),
+                    if (fastest) Teal else Color.Transparent, Modifier.fillMaxWidth(), onClick = { host = ConfReceiver.FASTEST },
+                ) {
+                    Text("⚡ Il più veloce", Modifier.padding(12.dp, 10.dp), color = Color.White, fontSize = 15.sp)
+                }
+                Field(query, { query = it }, if (fastest) "Cerca il paese da escludere" else "Cerca paese o città")
+                if (fastest) Text(
+                    "Ogni volta che accendi Surfshark Vuppienne sceglie il server che risponde prima. Puoi escludere un paese.",
+                    color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, textAlign = TextAlign.Center,
+                )
+                // With the fastest server the list is of countries, to exclude one
+                val rows = if (fastest) Surfshark.countries(servers) else servers.map { it.host to it.label }
+                val shown = rows.filter { query.isBlank() || it.second.contains(query.trim(), ignoreCase = true) }
                 Column(
                     Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(16.dp))
                         .background(Color.White.copy(alpha = 0.04f)).verticalScroll(rememberScrollState()).padding(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    shown.forEach { server ->
-                        val selected = server.host == host
+                    shown.forEach { (id, label) ->
+                        val selected = if (fastest) id == exclude else id == host
                         Focusable(
                             RoundedCornerShape(12.dp), if (selected) Teal.copy(alpha = 0.25f) else Color.Transparent,
-                            if (selected) Teal else Color.Transparent, Modifier.fillMaxWidth(), onClick = { host = server.host },
+                            if (selected) Teal else Color.Transparent, Modifier.fillMaxWidth(),
+                            onClick = { if (fastest) exclude = if (selected) "" else id else host = id },
                         ) {
-                            Text(server.label, Modifier.padding(12.dp, 10.dp), color = Color.White, fontSize = 15.sp)
+                            Text(if (fastest && selected) "$label · escluso" else label, Modifier.padding(12.dp, 10.dp), color = Color.White, fontSize = 15.sp)
                         }
                     }
                 }
                 val server = servers.firstOrNull { it.host == host }
-                Button(if (server == null) "Scegli un server" else "Usa ${server.country} · ${server.location}") {
+                val excluded = servers.firstOrNull { it.code == exclude }?.country
+                Button(
+                    when {
+                        fastest -> "Usa il più veloce" + (excluded?.let { ", tranne $it" } ?: "")
+                        server == null -> "Scegli un server"
+                        else -> "Usa ${server.country} · ${server.location}"
+                    },
+                ) {
                     when {
                         key.isBlank() -> message = "Incolla la chiave privata di Surfshark"
+                        fastest -> work {
+                            message = "Cerco il server più veloce…"
+                            // Measured outside the tunnel: Surfshark goes off for a moment, then comes back on the new server
+                            val wasOn = Vpn.state.value.surfshark
+                            if (wasOn) Vpn.switch(this@MainActivity, null, false, stopWhenIdle = false)
+                            val best = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Surfshark.fastest(exclude.ifEmpty { null }) }
+                            Vpn.saveConf(Surfshark.conf(key, best), exclude)
+                            if (wasOn) Vpn.switch(this@MainActivity, null, true)
+                            hasConf = true
+                            country = Surfshark.country(best.host)
+                            importing = false
+                            message = "Il più veloce ora: ${best.country} · ${best.location}"
+                        }
                         server == null -> message = "Scegli un server"
                         else -> save(Surfshark.conf(key, server))
                     }

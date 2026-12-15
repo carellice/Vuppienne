@@ -40,6 +40,18 @@ object Vpn {
         get() = prefs.getBoolean("surfshark", false) && conf.exists()
         private set(v) { prefs.edit().putBoolean("surfshark", v).apply() }
 
+    /** "Fastest server" mode: null = a fixed server, "" = fastest anywhere, "IT" = fastest outside Italy. */
+    var fastest: String?
+        get() = prefs.getString("fastest", null)
+        private set(v) { prefs.edit().putString("fastest", v).apply() }
+
+    /** In fastest mode, picks the fastest server again before Surfshark turns on. */
+    private fun repickFastest() {
+        val exclude = fastest ?: return
+        val key = Surfshark.keyOf(runCatching { conf.readText() }.getOrNull()) ?: return
+        runCatching { conf.writeText(Surfshark.conf(key, Surfshark.fastest(exclude.ifEmpty { null }))) }
+    }
+
     fun init(app: App) {
         this.app = app
         // NotifyInitialState | NotifyNoNetMap: state changes and login URLs, no network map
@@ -111,6 +123,7 @@ object Vpn {
         if (tailscale == true || surfshark == true) ensureService(context)
         try {
             if (surfshark != null && state.value.service) {
+                if (surfshark && !state.value.surfshark) repickFastest()
                 wantSurfshark = surfshark
                 surfshark(surfshark)
             }
@@ -136,9 +149,10 @@ object Vpn {
     }
 
     /** Saves a Surfshark WireGuard config after checking it. */
-    suspend fun saveConf(text: String) = withContext(Dispatchers.IO) {
+    suspend fun saveConf(text: String, fastest: String? = null) = withContext(Dispatchers.IO) {
         Libtailscale.checkSurfshark(text)
         conf.writeText(text)
+        this@Vpn.fastest = fastest
         if (state.value.surfshark) surfshark(true) // reload with the new server
     }
 
