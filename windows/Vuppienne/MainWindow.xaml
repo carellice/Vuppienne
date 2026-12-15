@@ -95,6 +95,12 @@
                     Surfshark: dal sito Surfshark apri VPN → Configurazione manuale → WireGuard e genera una coppia di chiavi. Inserisci qui la chiave privata e scegli il server, oppure scarica il file .conf e importalo.
                 </TextBlock>
                 <InfoBar x:Name="Error" Severity="Error" IsOpen="False" />
+                <InfoBar x:Name="UpdateBar" Severity="Informational" IsOpen="False" Title="Aggiornamento disponibile">
+                    <InfoBar.ActionButton>
+                        <Button x:Name="UpdateButton" Content="Aggiorna" Click="Update_Click" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
+                <HyperlinkButton x:Name="CheckUpdate" HorizontalAlignment="Center" Click="CheckUpdate_Click" />
             </StackPanel>
         </ScrollViewer>
     </Grid>

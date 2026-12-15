@@ -39,7 +39,7 @@ Su Android il telefono diventa un nuovo dispositivo della tua tailnet: l'app Tai
 1. **Tailscale:** tocca la scheda Tailscale e accedi. Sul telefono si apre il browser; sulla TV compare un codice QR da inquadrare con il telefono.
 2. **Surfshark:** sul sito Surfshark apri **VPN → Configurazione manuale → WireGuard** e genera una coppia di chiavi. Poi in Vuppienne tocca la scheda Surfshark e scegli come:
    - **con la chiave:** incolla la chiave privata e scegli il server dall'elenco (l'elenco arriva da Surfshark, cerchi per paese o città);
-     oppure scegli **⚡ Il più veloce**: a ogni accensione Vuppienne prende il server che risponde prima (saltando quelli troppo carichi), e puoi escludere un paese;
+     oppure scegli **⚡ Il più veloce**: a ogni accensione Vuppienne prende il server che risponde prima (saltando quelli troppo carichi), e puoi escludere uno o più paesi;
    - **con il file:** scarica dal sito il file `.conf` del server e sceglilo;
    - **dal telefono** (comodo sulla TV): inquadra il codice QR con il telefono, sulla stessa rete Wi-Fi, e dalla pagina che si apre incolla la chiave e scegli il server, oppure invia il file.
    - **copia dal telefono** (sulla TV): se Vuppienne è già configurato sul telefono, inquadra il codice QR e nella pagina tocca **Copia dal telefono**: Vuppienne sul telefono chiede conferma e manda alla TV la stessa configurazione Surfshark. Tailscale invece si attiva sulla TV con il suo accesso.
@@ -62,6 +62,8 @@ Scarica dall'[ultima release](../../releases/latest):
 ## Aggiornare
 
 Su Android e Android TV Vuppienne controlla da solo l'ultima release: quando ce n'è una nuova compare **Aggiorna alla versione …**, oppure tocca **Cerca aggiornamenti** in basso. La prima volta Android chiede di consentire a Vuppienne di installare app.
+
+Su Windows è lo stesso: all'avvio Vuppienne controlla l'ultima release e mostra **Aggiornamento disponibile → Aggiorna**, oppure premi **Cerca aggiornamenti** in basso. Vuppienne scarica il nuovo `Vuppienne-Windows.zip`, si chiude, sostituisce i file e si riapre da solo; le VPN restano come sono.
 
 ## Compilare
 

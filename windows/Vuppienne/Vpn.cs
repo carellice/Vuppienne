@@ -14,9 +14,9 @@ static class Vpn
     static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vuppienne");
     public static string ConfPath => Path.Combine(Dir, "surfshark.conf");
     const string Tunnel = "surfshark";
-    /// "Fastest server" mode: the file holds the excluded country (empty for none); no file = a fixed server.
+    /// "Fastest server" mode: the file holds the excluded countries, one per line (empty for none); no file = a fixed server.
     static string FastestPath => Path.Combine(Dir, "fastest.txt");
-    public static string? FastestExclude => File.Exists(FastestPath) ? File.ReadAllText(FastestPath) : null;
+    public static string[]? FastestExclude => File.Exists(FastestPath) ? File.ReadAllLines(FastestPath).Where(l => l.Trim() != "").ToArray() : null;
 
     public static bool HasTailscale => File.Exists(TailscaleExe);
     public static bool HasWireGuard => File.Exists(WireGuardExe);
@@ -63,7 +63,7 @@ static class Vpn
         // a stopped tunnel service would block a new install: always remove it first
         var (code, output) = await Run(WireGuardExe, $"/uninstalltunnelservice {Tunnel}");
         // fastest mode: pick again now that the tunnel is down, so the times are measured outside it
-        if (on && FastestExclude is string exclude && Saved(@"^\s*PrivateKey\s*=\s*(\S+)") is string key)
+        if (on && FastestExclude is { } exclude && Saved(@"^\s*PrivateKey\s*=\s*(\S+)") is string key)
         {
             try { SaveSurfshark(ManualConf(key, await Fastest(exclude)), exclude); } catch (Exception) { /* keep the last server */ }
         }
@@ -76,12 +76,12 @@ static class Vpn
     /// more specific 100.64.0.0/10 route keeps the tailnet working.
     public static void ImportSurfshark(string source) => SaveSurfshark(File.ReadAllText(source));
 
-    public static void SaveSurfshark(string text, string? fastestExclude = null)
+    public static void SaveSurfshark(string text, IEnumerable<string>? fastestExclude = null)
     {
         if (!text.Contains("[Interface]") || !text.Contains("[Peer]")) throw new Exception("Non è un file di configurazione WireGuard.");
         Directory.CreateDirectory(Dir);
         File.WriteAllText(ConfPath, SplitDefaultRoute(text));
-        if (fastestExclude != null) File.WriteAllText(FastestPath, fastestExclude); else File.Delete(FastestPath);
+        if (fastestExclude != null) File.WriteAllLines(FastestPath, fastestExclude); else File.Delete(FastestPath);
     }
 
     public record Server(string Country, string Location, string Host, string PublicKey, int Load = 0)
@@ -93,10 +93,10 @@ static class Vpn
 
     /// The fastest server, like Surfshark's "Fastest server": the shortest TCP connect time (port 1443, Surfshark's
     /// OpenVPN TCP, answers on every server; WireGuard's UDP can't be timed without a handshake), skipping busy ones
-    /// (load 85+) and the excluded country.
-    public static async Task<Server> Fastest(string exclude)
+    /// (load 85+) and the excluded countries.
+    public static async Task<Server> Fastest(IReadOnlyCollection<string> exclude)
     {
-        var pool = (await Servers()).Where(s => s.Country != exclude).ToList();
+        var pool = (await Servers()).Where(s => !exclude.Contains(s.Country)).ToList();
         var free = pool.Where(s => s.Load < 85).ToList();
         var candidates = free.Count > 0 ? free : pool;
         var times = await Task.WhenAll(candidates.Select(async s => (s, ms: await ConnectMs(s.Host))));

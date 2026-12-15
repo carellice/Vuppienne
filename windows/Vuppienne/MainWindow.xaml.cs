@@ -41,6 +41,61 @@ public sealed partial class MainWindow : Window
         timer.Tick += async (_, _) => { if (!busy) await Refresh(); };
         timer.Start();
         _ = Refresh();
+        CheckUpdate.Content = $"Cerca aggiornamenti · {Updater.Current}";
+        _ = FindUpdate(quiet: true);
+    }
+
+    Updater.Release? update;
+
+    async Task FindUpdate(bool quiet)
+    {
+        CheckUpdate.IsEnabled = false;
+        try
+        {
+            update = await Updater.Check();
+            if (update != null)
+            {
+                UpdateBar.Severity = InfoBarSeverity.Informational;
+                UpdateBar.Title = "Aggiornamento disponibile";
+                UpdateBar.Message = $"Versione {update.Version}";
+                UpdateButton.Visibility = Visibility.Visible;
+                UpdateBar.IsOpen = true;
+            }
+            else if (!quiet) ShowUpdateInfo($"Hai già l'ultima versione ({Updater.Current}).");
+        }
+        catch (Exception) { if (!quiet) ShowUpdateInfo("Non riesco a controllare gli aggiornamenti."); }
+        CheckUpdate.IsEnabled = true;
+    }
+
+    void ShowUpdateInfo(string text)
+    {
+        UpdateBar.Title = text;
+        UpdateBar.Message = "";
+        UpdateButton.Visibility = Visibility.Collapsed;
+        UpdateBar.IsOpen = true;
+    }
+
+    async void CheckUpdate_Click(object sender, RoutedEventArgs e) => await FindUpdate(quiet: false);
+
+    async void Update_Click(object sender, RoutedEventArgs e)
+    {
+        if (update == null) return;
+        UpdateButton.IsEnabled = false;
+        UpdateBar.Message = "Scarico l'aggiornamento…";
+        try
+        {
+            await Updater.Install(update);
+            // the update script waits for this process to end, then restarts Vuppienne (the VPNs stay as they are)
+            exiting = true;
+            tray.Dispose();
+            Application.Current.Exit();
+        }
+        catch (Exception ex)
+        {
+            UpdateBar.Severity = InfoBarSeverity.Error;
+            UpdateBar.Message = ex.Message;
+            UpdateButton.IsEnabled = true;
+        }
     }
 
     void ShowWindow() { AppWindow.Show(); Activate(); }
@@ -133,7 +188,7 @@ public sealed partial class MainWindow : Window
     {
         var key = new TextBox { Header = "Chiave privata", PlaceholderText = "Incolla la chiave privata di Surfshark", Text = Vpn.Saved(@"^\s*PrivateKey\s*=\s*(\S+)") ?? "" };
         var list = new ComboBox { Header = "Server", PlaceholderText = "Carico i server…", HorizontalAlignment = HorizontalAlignment.Stretch };
-        var exclude = new ComboBox { Header = "Con il più veloce, escludi un paese", HorizontalAlignment = HorizontalAlignment.Stretch, Visibility = Visibility.Collapsed };
+        var exclude = new ListView { Header = "Con il più veloce, escludi i paesi (anche più di uno)", SelectionMode = ListViewSelectionMode.Multiple, MaxHeight = 220, Visibility = Visibility.Collapsed };
         list.SelectionChanged += (_, _) => exclude.Visibility = list.SelectedItem is Vpn.Server { Host: Vpn.FastestHost } ? Visibility.Visible : Visibility.Collapsed;
         var dialog = new ContentDialog
         {
@@ -161,10 +216,10 @@ public sealed partial class MainWindow : Window
             if (list.SelectedItem is not Vpn.Server server) throw new Exception("Scegli un server.");
             if (server.Host == Vpn.FastestHost)
             {
-                var country = exclude.SelectedIndex > 0 ? (string)exclude.SelectedItem : "";
+                var countries = exclude.SelectedItems.Cast<string>().ToList();
                 Vpn.ManualConf(key.Text, server); // checks the key before measuring
                 if (surfshark) await Vpn.SetSurfshark(false); // measured outside the tunnel
-                Vpn.SaveSurfshark(Vpn.ManualConf(key.Text, await Vpn.Fastest(country)), country);
+                Vpn.SaveSurfshark(Vpn.ManualConf(key.Text, await Vpn.Fastest(countries)), countries);
             }
             else Vpn.SaveSurfshark(Vpn.ManualConf(key.Text, server));
         }
@@ -178,16 +233,15 @@ public sealed partial class MainWindow : Window
         if (surfshark) await Apply(null, true); else Render();
     }
 
-    static async Task LoadServers(ComboBox list, ComboBox exclude)
+    static async Task LoadServers(ComboBox list, ListView exclude)
     {
         try
         {
             var servers = await Vpn.Servers();
             var fastest = new Vpn.Server("", "", Vpn.FastestHost, "");
             list.ItemsSource = servers.Prepend(fastest).ToList();
-            var countries = servers.Select(s => s.Country).Distinct().ToList();
-            exclude.ItemsSource = countries.Prepend("Nessuno").ToList();
-            exclude.SelectedIndex = Math.Max(0, countries.IndexOf(Vpn.FastestExclude ?? "") + 1);
+            exclude.ItemsSource = servers.Select(s => s.Country).Distinct().ToList();
+            foreach (var country in Vpn.FastestExclude ?? []) exclude.SelectedItems.Add(country);
             var host = Vpn.Saved(@"^\s*Endpoint\s*=\s*([^:\s]+)");
             list.SelectedItem = Vpn.FastestExclude != null ? fastest
                 : servers.FirstOrDefault(s => s.Host == host) ?? servers.FirstOrDefault(s => s.Host.StartsWith("it-mil"));

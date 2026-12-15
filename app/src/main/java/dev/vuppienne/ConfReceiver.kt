@@ -50,9 +50,10 @@ class ConfReceiver(private val onConf: (String, String?) -> Unit) {
             path != "/$token" -> "404 Not Found" to "Non trovato"
             method == "POST" && length in 1..65_536 -> {
                 val body = ByteArray(length).also { var read = 0; while (read < length) read += input.read(it, read, length - read).also { n -> if (n < 0) return } }
-                val form = String(body).split("&").associate {
-                    URLDecoder.decode(it.substringBefore("="), "UTF-8") to URLDecoder.decode(it.substringAfter("=", ""), "UTF-8")
-                }
+                // a repeated field (the excluded countries) comes back joined by commas
+                val form = String(body).split("&").groupBy(
+                    { URLDecoder.decode(it.substringBefore("="), "UTF-8") }, { URLDecoder.decode(it.substringAfter("=", ""), "UTF-8") },
+                ).mapValues { it.value.joinToString(",") }
                 val conf = confFrom(form)
                 if (conf == null) "200 OK" to PAGE.replace("{{body}}", "<p>Manca qualcosa: incolla la chiave e scegli il server, oppure il file .conf.</p>" + form(url.orEmpty()))
                 else {
@@ -103,7 +104,7 @@ class ConfReceiver(private val onConf: (String, String?) -> Unit) {
             val manual = if (options.isEmpty()) "" else """<h2>Chiave privata</h2>
 <p>Su Surfshark: VPN → Configurazione manuale → WireGuard → genera una coppia di chiavi. Incolla la chiave privata e scegli il server.</p>
 <form method="post"><input name="key" placeholder="Chiave privata" autocomplete="off"><select name="server"><option value="$FASTEST">⚡ Il più veloce</option>$options</select>
-<select name="exclude"><option value="">Col più veloce: non escludere nessun paese</option>$countries</select><button>Invia</button></form>
+<p>Col più veloce puoi escludere dei paesi (tieni premuto per sceglierne più di uno):</p><select name="exclude" multiple size="6">$countries</select><button>Invia</button></form>
 <h2>Oppure il file .conf</h2>"""
             return phone + manual + """<p>Scegli il file <b>.conf</b> di Surfshark (WireGuard) oppure incollalo qui sotto.</p>
 <input type="file" accept=".conf,text/plain" onchange="this.files[0].text().then(t=>document.getElementById('c').value=t)">

@@ -28,16 +28,18 @@ object Surfshark {
         return servers
     }
 
-    /** One entry per country, for the "exclude a country" choice. */
+    /** One entry per country, for the "exclude countries" choice. */
     fun countries(list: List<Server> = servers) = list.distinctBy { it.code }.map { it.code to "${flag(it.code)} ${it.country}" }
 
     /**
      * The fastest server, like Surfshark's own "Fastest server": the shortest TCP connect time to each server
-     * (WireGuard's UDP can't be timed without a handshake), skipping busy ones (load 85+) and the excluded country.
+     * (WireGuard's UDP can't be timed without a handshake), skipping busy ones (load 85+) and the excluded countries.
      * Blocking: call off the main thread, with Surfshark off, or the times go through the tunnel.
+     * [exclude]: country codes separated by commas, like "IT,FR".
      */
     fun fastest(exclude: String?): Server {
-        val pool = load().filter { !it.code.equals(exclude, ignoreCase = true) }
+        val skip = codes(exclude)
+        val pool = load().filter { it.code.uppercase() !in skip }
         val candidates = pool.filter { it.load < 85 }.ifEmpty { pool }
         val executor = java.util.concurrent.Executors.newFixedThreadPool(32)
         try {
@@ -47,6 +49,9 @@ object Surfshark {
                 ?: throw Exception("Nessun server Surfshark raggiungibile")
         } finally { executor.shutdownNow() }
     }
+
+    /** "IT,fr" -> {IT, FR}. */
+    fun codes(list: String?) = list.orEmpty().split(',').map { it.trim().uppercase() }.filter { it.isNotEmpty() }.toSet()
 
     // Port 1443 is Surfshark's OpenVPN TCP: it answers on every server. DNS is resolved first, so only the connect counts.
     private fun connectMs(host: String): Long? = runCatching {

@@ -612,12 +612,12 @@ class MainActivity : ComponentActivity() {
                 ) {
                     Text("⚡ Il più veloce", Modifier.padding(12.dp, 10.dp), color = Color.White, fontSize = 15.sp)
                 }
-                Field(query, { query = it }, if (fastest) "Cerca il paese da escludere" else "Cerca paese o città")
+                Field(query, { query = it }, if (fastest) "Cerca i paesi da escludere" else "Cerca paese o città")
                 if (fastest) Text(
-                    "Ogni volta che accendi Surfshark Vuppienne sceglie il server che risponde prima. Puoi escludere un paese.",
+                    "Ogni volta che accendi Surfshark Vuppienne sceglie il server che risponde prima. Puoi escludere dei paesi.",
                     color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, textAlign = TextAlign.Center,
                 )
-                // With the fastest server the list is of countries, to exclude one
+                // With the fastest server the list is of countries, to exclude some
                 val rows = if (fastest) Surfshark.countries(servers) else servers.map { it.host to it.label }
                 val shown = rows.filter { query.isBlank() || it.second.contains(query.trim(), ignoreCase = true) }
                 Column(
@@ -626,18 +626,21 @@ class MainActivity : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     shown.forEach { (id, label) ->
-                        val selected = if (fastest) id == exclude else id == host
+                        val selected = if (fastest) id in Surfshark.codes(exclude) else id == host
                         Focusable(
                             RoundedCornerShape(12.dp), if (selected) Teal.copy(alpha = 0.25f) else Color.Transparent,
                             if (selected) Teal else Color.Transparent, Modifier.fillMaxWidth(),
-                            onClick = { if (fastest) exclude = if (selected) "" else id else host = id },
+                            onClick = {
+                                if (fastest) exclude = Surfshark.codes(exclude).let { if (selected) it - id.uppercase() else it + id.uppercase() }.joinToString(",")
+                                else host = id
+                            },
                         ) {
                             Text(if (fastest && selected) "$label · escluso" else label, Modifier.padding(12.dp, 10.dp), color = Color.White, fontSize = 15.sp)
                         }
                     }
                 }
                 val server = servers.firstOrNull { it.host == host }
-                val excluded = servers.firstOrNull { it.code == exclude }?.country
+                val excluded = Surfshark.codes(exclude).mapNotNull { c -> servers.firstOrNull { it.code.uppercase() == c }?.country }.joinToString(", ").ifEmpty { null }
                 Button(
                     when {
                         fastest -> "Usa il più veloce" + (excluded?.let { ", tranne $it" } ?: "")

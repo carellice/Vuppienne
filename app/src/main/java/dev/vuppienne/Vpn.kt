@@ -40,7 +40,7 @@ object Vpn {
         get() = prefs.getBoolean("surfshark", false) && conf.exists()
         private set(v) { prefs.edit().putBoolean("surfshark", v).apply() }
 
-    /** "Fastest server" mode: null = a fixed server, "" = fastest anywhere, "IT" = fastest outside Italy. */
+    /** "Fastest server" mode: null = a fixed server, "" = fastest anywhere, "IT,FR" = fastest outside Italy and France. */
     var fastest: String?
         get() = prefs.getString("fastest", null)
         private set(v) { prefs.edit().putString("fastest", v).apply() }
