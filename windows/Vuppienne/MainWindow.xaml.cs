@@ -30,6 +30,13 @@ public sealed partial class MainWindow : Window
         hWnd = WindowNative.GetWindowHandle(this);
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBar);
+        // the caption buttons follow the Windows theme, so with Windows in light mode they were black on the dark window
+        var bar = AppWindow.TitleBar;
+        bar.ButtonBackgroundColor = bar.ButtonInactiveBackgroundColor = Colors.Transparent;
+        bar.ButtonForegroundColor = bar.ButtonHoverForegroundColor = bar.ButtonPressedForegroundColor = Colors.White;
+        bar.ButtonInactiveForegroundColor = Alpha(Colors.White, 0x80);
+        bar.ButtonHoverBackgroundColor = Alpha(Colors.White, 0x1A);
+        bar.ButtonPressedBackgroundColor = Alpha(Colors.White, 0x33);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "icon.ico"));
         var scale = Native.GetDpiForWindow(hWnd) / 96.0;
         AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(480 * scale), (int)(820 * scale)));
