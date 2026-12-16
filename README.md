@@ -32,21 +32,21 @@ La notifica mostra lo stato e ha il tasto **Spegni**.
 
 Su Android il telefono diventa un nuovo dispositivo della tua tailnet: l'app Tailscale ufficiale non serve più (tienila spenta).
 
-**Windows.** Vuppienne comanda l'app Tailscale ufficiale (`tailscale up` / `down`) e un tunnel di WireGuard per Windows con la configurazione Surfshark (chiave privata + server, oppure file `.conf`). Su Windows le due VPN possono stare accese insieme anche separate. Per Surfshark premi **Chiave e server…**: incolla la chiave e accendi **⚡ Il più veloce** (puoi escludere uno o più paesi, con la ricerca), oppure scegli un server fisso.
+**Windows.** Vuppienne comanda l'app Tailscale ufficiale (`tailscale up` / `down`) e un tunnel di WireGuard per Windows con la configurazione Surfshark (chiave privata + server, oppure file `.conf`). Su Windows le due VPN possono stare accese insieme anche separate. Per Surfshark premi **Chiave e server**: incolla la chiave e accendi **⚡ Il più veloce** (puoi escludere uno o più paesi, con la ricerca), oppure scegli un server fisso.
 
-In basso **Avvia con Windows** fa partire Vuppienne all'accesso, senza la richiesta dei permessi; con **Nascosto nell'area di notifica** parte solo con l'icona vicino all'orologio, senza aprire la finestra.
+In **Impostazioni e informazioni** **Avvia con Windows** fa partire Vuppienne all'accesso, senza la richiesta dei permessi; con **Nascosto nell'area di notifica** parte solo con l'icona vicino all'orologio, senza aprire la finestra.
 
 ## Primo avvio
 
-1. **Tailscale:** tocca la scheda Tailscale e accedi. Sul telefono si apre il browser; sulla TV compare un codice QR da inquadrare con il telefono.
-2. **Surfshark:** sul sito Surfshark apri **VPN → Configurazione manuale → WireGuard** e genera una coppia di chiavi. Poi in Vuppienne tocca la scheda Surfshark e scegli come:
+1. **Tailscale:** tocca la scheda Tailscale (o **Accedi**) e accedi. Sul telefono si apre il browser; sulla TV compare un codice QR da inquadrare con il telefono.
+2. **Surfshark:** sul sito Surfshark apri **VPN → Configurazione manuale → WireGuard** e genera una coppia di chiavi. Poi in Vuppienne tocca la scheda Surfshark (o **Configura**) e scegli come:
    - **con la chiave:** incolla la chiave privata e scegli il server dall'elenco (l'elenco arriva da Surfshark, cerchi per paese o città);
-     oppure scegli **⚡ Il più veloce**: a ogni accensione Vuppienne prende il server che risponde prima (saltando quelli troppo carichi), e puoi escludere uno o più paesi;
+     oppure scegli **⚡ Il più veloce** in alto: a ogni accensione Vuppienne prende il server che risponde prima (saltando quelli troppo carichi), e puoi escludere uno o più paesi;
    - **con il file:** scarica dal sito il file `.conf` del server e sceglilo;
-   - **dal telefono** (comodo sulla TV): inquadra il codice QR con il telefono, sulla stessa rete Wi-Fi, e dalla pagina che si apre incolla la chiave e scegli il server, oppure invia il file.
+   - **dal telefono** (comodo sulla TV): apri **Dal telefono**, inquadra il codice QR con il telefono, sulla stessa rete Wi-Fi, e dalla pagina che si apre incolla la chiave e scegli il server, oppure invia il file.
    - **copia dal telefono** (sulla TV): se Vuppienne è già configurato sul telefono, inquadra il codice QR e nella pagina tocca **Copia dal telefono**: Vuppienne sul telefono chiede conferma e manda alla TV la stessa configurazione Surfshark. Tailscale invece si attiva sulla TV con il suo accesso.
 
-   Per cambiare paese basta toccare **Cambia** e scegliere un altro server: la chiave resta.
+   Per cambiare paese basta toccare **Cambia server** e scegliere un altro server: la chiave resta.
 3. Premi il pulsante grande.
 
 ### DNS
@@ -63,9 +63,9 @@ Scarica dall'[ultima release](../../releases/latest):
 
 ## Aggiornare
 
-Su Android e Android TV Vuppienne controlla da solo l'ultima release: quando ce n'è una nuova compare **Aggiorna alla versione …**, oppure tocca **Cerca aggiornamenti** in basso. La prima volta Android chiede di consentire a Vuppienne di installare app.
+Su Android e Android TV Vuppienne controlla da solo l'ultima release: quando ce n'è una nuova compare **Aggiorna alla versione …**, oppure tocca **⋯ → Cerca aggiornamenti**. La prima volta Android chiede di consentire a Vuppienne di installare app.
 
-Su Windows è lo stesso: all'avvio Vuppienne controlla l'ultima release e mostra **Aggiornamento disponibile → Aggiorna**, oppure premi **Cerca aggiornamenti** in basso. Vuppienne scarica il nuovo `Vuppienne-Windows.zip`, si chiude, sostituisce i file e si riapre da solo; le VPN restano come sono.
+Su Windows è lo stesso: all'avvio Vuppienne controlla l'ultima release e mostra **Aggiornamento disponibile → Aggiorna**, oppure premi **Cerca aggiornamenti** in **Impostazioni e informazioni**. Vuppienne scarica il nuovo `Vuppienne-Windows.zip`, si chiude, sostituisce i file e si riapre da solo; le VPN restano come sono.
 
 ## Compilare
 

@@ -6,19 +6,38 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
-            <Color x:Key="SystemAccentColor">#3C8CDC</Color>
-            <Color x:Key="SystemAccentColorLight1">#5A9FE3</Color>
-            <Color x:Key="SystemAccentColorLight2">#7BB3EA</Color>
-            <Color x:Key="SystemAccentColorLight3">#A0C9F1</Color>
-            <Color x:Key="SystemAccentColorDark1">#2F77C2</Color>
-            <Color x:Key="SystemAccentColorDark2">#2462A3</Color>
-            <Color x:Key="SystemAccentColorDark3">#1A4C82</Color>
+            <Color x:Key="SystemAccentColor">#1FC9C9</Color>
+            <Color x:Key="SystemAccentColorLight1">#3FD9D2</Color>
+            <Color x:Key="SystemAccentColorLight2">#1FE5C9</Color>
+            <Color x:Key="SystemAccentColorLight3">#8AF2E2</Color>
+            <Color x:Key="SystemAccentColorDark1">#18A9AE</Color>
+            <Color x:Key="SystemAccentColorDark2">#128891</Color>
+            <Color x:Key="SystemAccentColorDark3">#0C6872</Color>
             <Style x:Key="Card" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="CornerRadius" Value="14" />
                 <Setter Property="Padding" Value="18,14" />
+            </Style>
+            <Style x:Key="Tile" TargetType="Border">
+                <Setter Property="Background" Value="#0DFFFFFF" />
+                <Setter Property="BorderBrush" Value="#17FFFFFF" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="22" />
+                <Setter Property="Padding" Value="16" />
+            </Style>
+            <Style x:Key="Lane" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="10" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="CharacterSpacing" Value="160" />
+            </Style>
+            <Style x:Key="Chip" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="CornerRadius" Value="14" />
+                <Setter Property="Padding" Value="12,5" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Background" Value="#14FFFFFF" />
+                <Setter Property="BorderThickness" Value="0" />
             </Style>
             <Style x:Key="Secondary" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />

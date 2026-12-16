@@ -5,111 +5,209 @@
     <Window.SystemBackdrop>
         <MicaBackdrop />
     </Window.SystemBackdrop>
-    <Grid>
+    <Grid RequestedTheme="Dark" Background="#E605070F">
         <Grid.Resources>
             <Storyboard x:Name="Pulse" RepeatBehavior="Forever">
-                <DoubleAnimation Storyboard.TargetName="HaloScale" Storyboard.TargetProperty="ScaleX" From="1" To="1.35" Duration="0:0:1.8" EnableDependentAnimation="True" />
-                <DoubleAnimation Storyboard.TargetName="HaloScale" Storyboard.TargetProperty="ScaleY" From="1" To="1.35" Duration="0:0:1.8" EnableDependentAnimation="True" />
-                <DoubleAnimation Storyboard.TargetName="Halo" Storyboard.TargetProperty="Opacity" From="0.55" To="0" Duration="0:0:1.8" />
+                <DoubleAnimation Storyboard.TargetName="HaloScale" Storyboard.TargetProperty="ScaleX" From="0.9" To="1.15" Duration="0:0:2.2" AutoReverse="True" EnableDependentAnimation="True">
+                    <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="HaloScale" Storyboard.TargetProperty="ScaleY" From="0.9" To="1.15" Duration="0:0:2.2" AutoReverse="True" EnableDependentAnimation="True">
+                    <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="Halo" Storyboard.TargetProperty="Opacity" From="0.55" To="0.95" Duration="0:0:2.2" AutoReverse="True" />
+            </Storyboard>
+            <Storyboard x:Name="Spin" RepeatBehavior="Forever">
+                <DoubleAnimation Storyboard.TargetName="RingRotate" Storyboard.TargetProperty="Angle" From="0" To="360" Duration="0:0:8" EnableDependentAnimation="True" />
+            </Storyboard>
+            <Storyboard x:Name="Drift" RepeatBehavior="Forever" AutoReverse="True">
+                <DoubleAnimation Storyboard.TargetName="DriftA" Storyboard.TargetProperty="X" From="-40" To="50" Duration="0:0:14" EnableDependentAnimation="True">
+                    <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="DriftA" Storyboard.TargetProperty="Y" From="-20" To="30" Duration="0:0:11" EnableDependentAnimation="True" />
+                <DoubleAnimation Storyboard.TargetName="DriftB" Storyboard.TargetProperty="X" From="40" To="-50" Duration="0:0:12" EnableDependentAnimation="True">
+                    <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="DriftB" Storyboard.TargetProperty="Y" From="20" To="-30" Duration="0:0:15" EnableDependentAnimation="True" />
             </Storyboard>
             <Storyboard x:Name="Paint">
-                <ColorAnimation x:Name="PaintTop" Storyboard.TargetName="StopTop" Storyboard.TargetProperty="Color" Duration="0:0:0.45" EnableDependentAnimation="True" />
-                <ColorAnimation x:Name="PaintBottom" Storyboard.TargetName="StopBottom" Storyboard.TargetProperty="Color" Duration="0:0:0.45" EnableDependentAnimation="True" />
+                <ColorAnimation x:Name="PaintTop" Storyboard.TargetName="StopTop" Storyboard.TargetProperty="Color" Duration="0:0:0.6" EnableDependentAnimation="True" />
+                <ColorAnimation x:Name="PaintBottom" Storyboard.TargetName="StopBottom" Storyboard.TargetProperty="Color" Duration="0:0:0.6" EnableDependentAnimation="True" />
+                <ColorAnimation x:Name="PaintRingTop" Storyboard.TargetName="RingTop" Storyboard.TargetProperty="Color" Duration="0:0:0.6" EnableDependentAnimation="True" />
+                <ColorAnimation x:Name="PaintRingBottom" Storyboard.TargetName="RingBottom" Storyboard.TargetProperty="Color" Duration="0:0:0.6" EnableDependentAnimation="True" />
             </Storyboard>
         </Grid.Resources>
         <Grid.RowDefinitions>
             <RowDefinition Height="44" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+
+        <!-- two slow coloured lights behind everything -->
+        <Canvas Grid.RowSpan="2" IsHitTestVisible="False">
+            <Ellipse Width="560" Height="560" Canvas.Left="-220" Canvas.Top="-200">
+                <Ellipse.RenderTransform><TranslateTransform x:Name="DriftA" /></Ellipse.RenderTransform>
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop x:Name="AuroraA" Color="#403B4459" Offset="0" />
+                        <GradientStop Color="#003B4459" Offset="1" />
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+            <Ellipse Width="520" Height="520" Canvas.Left="180" Canvas.Top="120">
+                <Ellipse.RenderTransform><TranslateTransform x:Name="DriftB" /></Ellipse.RenderTransform>
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop x:Name="AuroraB" Color="#30232A3B" Offset="0" />
+                        <GradientStop Color="#00232A3B" Offset="1" />
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+        </Canvas>
+
         <Grid x:Name="TitleBar" Padding="16,0,0,0" Background="Transparent">
             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                 <Image Source="logo.png" Width="18" Height="18" />
-                <TextBlock Text="Vuppienne" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+                <TextBlock Text="Vuppienne" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
             </StackPanel>
         </Grid>
+
         <ScrollViewer Grid.Row="1">
-            <StackPanel Padding="24,8,24,24" Spacing="20" MaxWidth="460">
-                <Grid Width="220" Height="220" HorizontalAlignment="Center" Margin="0,12,0,0">
-                    <Ellipse x:Name="Halo" Width="170" Height="170" Opacity="0" RenderTransformOrigin="0.5,0.5" Fill="{ThemeResource AccentFillColorDefaultBrush}">
+            <StackPanel Padding="24,4,24,24" Spacing="18" MaxWidth="520">
+                <Border x:Name="Pill" HorizontalAlignment="Center" CornerRadius="14" Padding="12,5" Background="#0DFFFFFF" BorderBrush="#17FFFFFF" BorderThickness="1">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Ellipse x:Name="PillDot" Width="7" Height="7" Fill="#FF6B7A" VerticalAlignment="Center" />
+                        <TextBlock x:Name="PillText" Text="SPENTO" FontSize="11" FontWeight="SemiBold" CharacterSpacing="140" Opacity="0.85" />
+                    </StackPanel>
+                </Border>
+
+                <!-- the power button: glass disc in a ring of ticks that turns while on -->
+                <Grid Width="260" Height="260" HorizontalAlignment="Center">
+                    <Ellipse x:Name="Halo" Width="250" Height="250" Opacity="0" RenderTransformOrigin="0.5,0.5">
                         <Ellipse.RenderTransform><ScaleTransform x:Name="HaloScale" /></Ellipse.RenderTransform>
+                        <Ellipse.Fill>
+                            <RadialGradientBrush>
+                                <GradientStop x:Name="HaloStop" Color="#3B4459" Offset="0" />
+                                <GradientStop Color="#00000000" Offset="1" />
+                            </RadialGradientBrush>
+                        </Ellipse.Fill>
                     </Ellipse>
-                    <Button x:Name="Power" Width="170" Height="170" CornerRadius="85" Padding="0" BorderThickness="0"
+                    <Ellipse x:Name="Ring" Width="214" Height="214" StrokeThickness="7" StrokeDashArray="0.35 2.1" StrokeDashCap="Round" Opacity="0.3" RenderTransformOrigin="0.5,0.5">
+                        <Ellipse.RenderTransform><RotateTransform x:Name="RingRotate" /></Ellipse.RenderTransform>
+                        <Ellipse.Stroke>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop x:Name="RingTop" Color="#FFFFFF" Offset="0" />
+                                <GradientStop x:Name="RingBottom" Color="#FFFFFF" Offset="1" />
+                            </LinearGradientBrush>
+                        </Ellipse.Stroke>
+                    </Ellipse>
+                    <Button x:Name="Power" Width="160" Height="160" CornerRadius="80" Padding="0" BorderThickness="1" BorderBrush="#26FFFFFF"
                             HorizontalAlignment="Center" VerticalAlignment="Center" Click="Power_Click"
                             AutomationProperties.Name="Accendi o spegni le VPN">
                         <Button.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop x:Name="StopTop" Color="#6B7280" Offset="0" />
-                                <GradientStop x:Name="StopBottom" Color="#4B5563" Offset="1" />
+                                <GradientStop x:Name="StopTop" Color="#1C2236" Offset="0" />
+                                <GradientStop x:Name="StopBottom" Color="#0B0F1C" Offset="1" />
                             </LinearGradientBrush>
                         </Button.Background>
                         <Grid>
-                            <FontIcon x:Name="PowerIcon" Glyph="&#xE7E8;" FontSize="56" Foreground="White" />
-                            <ProgressRing x:Name="Busy" Width="150" Height="150" IsActive="False" Foreground="White" />
+                            <Ellipse Width="158" Height="158" IsHitTestVisible="False">
+                                <Ellipse.Fill>
+                                    <RadialGradientBrush Center="0.3,0.25" GradientOrigin="0.3,0.25" RadiusX="0.7" RadiusY="0.7">
+                                        <GradientStop Color="#38FFFFFF" Offset="0" />
+                                        <GradientStop Color="#00FFFFFF" Offset="1" />
+                                    </RadialGradientBrush>
+                                </Ellipse.Fill>
+                            </Ellipse>
+                            <FontIcon x:Name="PowerIcon" Glyph="&#xE7E8;" FontSize="52" Foreground="White" />
+                            <ProgressRing x:Name="Busy" Width="140" Height="140" IsActive="False" Foreground="White" />
                         </Grid>
                     </Button>
                 </Grid>
-                <StackPanel HorizontalAlignment="Center" Spacing="2">
-                    <TextBlock x:Name="StatusTitle" Text="Disconnesso" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
-                    <TextBlock x:Name="StatusDetail" Text="Premi per accendere le VPN" Style="{StaticResource Secondary}" HorizontalAlignment="Center" TextAlignment="Center" />
+
+                <StackPanel HorizontalAlignment="Center" Spacing="4" Margin="0,-6,0,4">
+                    <TextBlock x:Name="StatusTitle" Text="Disconnesso" FontSize="28" FontWeight="Bold" CharacterSpacing="-20" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="StatusDetail" Text="Premi per accendere le VPN" Style="{StaticResource Secondary}" FontSize="14" HorizontalAlignment="Center" TextAlignment="Center" />
                 </StackPanel>
 
-                <Border Style="{StaticResource Card}">
-                    <Grid ColumnSpacing="14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Border Width="40" Height="40" CornerRadius="12" Background="#4A5CF7">
-                            <FontIcon Glyph="&#xE968;" FontSize="18" Foreground="White" />
-                        </Border>
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock Text="Tailscale" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <TextBlock x:Name="TailscaleText" Text="…" Style="{StaticResource Secondary}" />
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border x:Name="TailscaleCard" Style="{StaticResource Tile}">
+                        <StackPanel Spacing="2">
+                            <Grid Margin="0,0,0,12">
+                                <Border Width="40" Height="40" CornerRadius="13" HorizontalAlignment="Left">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#5B6CFF" Offset="0" /><GradientStop Color="#A46BFF" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                    <FontIcon Glyph="&#xE968;" FontSize="18" Foreground="White" />
+                                </Border>
+                                <ToggleSwitch x:Name="TailscaleSwitch" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" Margin="0,0,-12,0" Toggled="Switch_Toggled" />
+                            </Grid>
+                            <TextBlock Text="TAILNET" Style="{StaticResource Lane}" Foreground="#8D98FF" />
+                            <TextBlock Text="Tailscale" FontSize="18" FontWeight="SemiBold" />
+                            <TextBlock x:Name="TailscaleText" Text="…" Style="{StaticResource Secondary}" MinHeight="34" />
                             <HyperlinkButton x:Name="TailscaleGet" Content="Installa Tailscale" Padding="0" Visibility="Collapsed" NavigateUri="https://tailscale.com/download/windows" />
                         </StackPanel>
-                        <ToggleSwitch x:Name="TailscaleSwitch" Grid.Column="2" OnContent="" OffContent="" MinWidth="0" Toggled="Switch_Toggled" />
-                    </Grid>
-                </Border>
+                    </Border>
 
-                <Border Style="{StaticResource Card}">
-                    <Grid ColumnSpacing="14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Border Width="40" Height="40" CornerRadius="12" Background="#16C4B4">
-                            <FontIcon Glyph="&#xE72E;" FontSize="18" Foreground="White" />
-                        </Border>
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock Text="Surfshark" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <TextBlock x:Name="SurfsharkText" Text="…" Style="{StaticResource Secondary}" />
+                    <Border x:Name="SurfsharkCard" Grid.Column="1" Style="{StaticResource Tile}">
+                        <StackPanel Spacing="2">
+                            <Grid Margin="0,0,0,12">
+                                <Border Width="40" Height="40" CornerRadius="13" HorizontalAlignment="Left">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#1FE5C9" Offset="0" /><GradientStop Color="#1C9BFF" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                    <FontIcon Glyph="&#xE72E;" FontSize="18" Foreground="White" />
+                                </Border>
+                                <ToggleSwitch x:Name="SurfsharkSwitch" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" Margin="0,0,-12,0" Toggled="Switch_Toggled" />
+                            </Grid>
+                            <TextBlock Text="INTERNET" Style="{StaticResource Lane}" Foreground="#5FF0DA" />
+                            <TextBlock Text="Surfshark" FontSize="18" FontWeight="SemiBold" />
+                            <TextBlock x:Name="SurfsharkText" Text="…" Style="{StaticResource Secondary}" MinHeight="34" />
                             <HyperlinkButton x:Name="WireGuardGet" Content="Installa WireGuard" Padding="0" Visibility="Collapsed" NavigateUri="https://www.wireguard.com/install/" />
-                            <StackPanel Orientation="Horizontal" Spacing="16">
-                                <HyperlinkButton Content="Chiave e server…" Padding="0" Click="Manual_Click" />
-                                <HyperlinkButton x:Name="ImportButton" Content="Importa file .conf…" Padding="0" Click="Import_Click" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                                <Button Content="Chiave e server" Style="{StaticResource Chip}" Click="Manual_Click" />
+                                <Button x:Name="ImportButton" Content=".conf" Style="{StaticResource Chip}" Click="Import_Click" ToolTipService.ToolTip="Importa file .conf" />
                             </StackPanel>
                         </StackPanel>
-                        <ToggleSwitch x:Name="SurfsharkSwitch" Grid.Column="2" OnContent="" OffContent="" MinWidth="0" Toggled="Switch_Toggled" />
-                    </Grid>
-                </Border>
+                    </Border>
+                </Grid>
 
-                <TextBlock Style="{StaticResource Secondary}">
-                    Surfshark: dal sito Surfshark apri VPN → Configurazione manuale → WireGuard e genera una coppia di chiavi. Inserisci qui la chiave privata e scegli il server, oppure scarica il file .conf e importalo.
-                </TextBlock>
-                <Border Style="{StaticResource Card}">
-                    <StackPanel Spacing="6">
-                        <Grid>
-                            <TextBlock Text="Avvia con Windows" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
-                            <ToggleSwitch x:Name="StartupSwitch" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" Toggled="Startup_Changed" />
-                        </Grid>
-                        <CheckBox x:Name="StartupTray" Content="Nascosto nell'area di notifica, senza aprire la finestra" IsEnabled="False" Click="Startup_Changed" />
-                    </StackPanel>
-                </Border>
                 <InfoBar x:Name="Error" Severity="Error" IsOpen="False" />
                 <InfoBar x:Name="UpdateBar" Severity="Informational" IsOpen="False" Title="Aggiornamento disponibile">
                     <InfoBar.ActionButton>
-                        <Button x:Name="UpdateButton" Content="Aggiorna" Click="Update_Click" />
+                        <Button x:Name="UpdateButton" Content="Aggiorna" Style="{StaticResource AccentButtonStyle}" Click="Update_Click" />
                     </InfoBar.ActionButton>
                 </InfoBar>
-                <HyperlinkButton x:Name="CheckUpdate" HorizontalAlignment="Center" Click="CheckUpdate_Click" />
+
+                <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="#0DFFFFFF" BorderBrush="#17FFFFFF" CornerRadius="18">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal" Spacing="12" Padding="0,6">
+                            <FontIcon Glyph="&#xE713;" FontSize="16" />
+                            <TextBlock Text="Impostazioni e informazioni" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Expander.Header>
+                    <StackPanel Spacing="14">
+                        <Grid>
+                            <StackPanel>
+                                <TextBlock Text="Avvia con Windows" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="All'accesso, senza chiedere i permessi" Style="{StaticResource Secondary}" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="StartupSwitch" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" Margin="0,0,-12,0" Toggled="Startup_Changed" />
+                        </Grid>
+                        <CheckBox x:Name="StartupTray" Content="Nascosto nell'area di notifica, senza aprire la finestra" IsEnabled="False" Click="Startup_Changed" />
+                        <Rectangle Height="1" Fill="#17FFFFFF" />
+                        <TextBlock Style="{StaticResource Secondary}">
+                            Surfshark: dal sito Surfshark apri VPN → Configurazione manuale → WireGuard e genera una coppia di chiavi. Inserisci la chiave privata con «Chiave e server» e scegli il server, oppure scarica il file .conf e importalo.
+                        </TextBlock>
+                        <HyperlinkButton x:Name="CheckUpdate" Padding="0" Click="CheckUpdate_Click" />
+                    </StackPanel>
+                </Expander>
             </StackPanel>
         </ScrollViewer>
     </Grid>

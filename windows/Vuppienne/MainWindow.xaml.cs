@@ -1,3 +1,4 @@
+using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -9,9 +10,13 @@ namespace Vuppienne;
 
 public sealed partial class MainWindow : Window
 {
-    static readonly Color Grey1 = Color.FromArgb(255, 0x6B, 0x72, 0x80), Grey2 = Color.FromArgb(255, 0x4B, 0x55, 0x63);
-    static readonly Color Indigo = Color.FromArgb(255, 0x4A, 0x5C, 0xF7), Indigo2 = Color.FromArgb(255, 0x6C, 0x7B, 0xFF);
-    static readonly Color Teal = Color.FromArgb(255, 0x16, 0xC4, 0xB4), Teal2 = Color.FromArgb(255, 0x0E, 0x9F, 0x92);
+    static readonly Color Grey1 = Color.FromArgb(255, 0x1C, 0x22, 0x36), Grey2 = Color.FromArgb(255, 0x0B, 0x0F, 0x1C), Slate = Color.FromArgb(255, 0x3B, 0x44, 0x59);
+    static readonly Color Indigo = Color.FromArgb(255, 0x5B, 0x6C, 0xFF), Indigo2 = Color.FromArgb(255, 0xA4, 0x6B, 0xFF);
+    static readonly Color Teal = Color.FromArgb(255, 0x1F, 0xE5, 0xC9), Teal2 = Color.FromArgb(255, 0x1C, 0x9B, 0xFF);
+    static readonly Color Coral = Color.FromArgb(255, 0xFF, 0x6B, 0x7A);
+    static Color Alpha(Color c, byte a) => Color.FromArgb(a, c.R, c.G, c.B);
+    static Microsoft.UI.Xaml.Media.SolidColorBrush Brush(Color c) => new(c);
+    bool spinning;
 
     readonly IntPtr hWnd;
     readonly Tray tray;
@@ -27,7 +32,7 @@ public sealed partial class MainWindow : Window
         SetTitleBar(TitleBar);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "icon.ico"));
         var scale = Native.GetDpiForWindow(hWnd) / 96.0;
-        AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(440 * scale), (int)(760 * scale)));
+        AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(480 * scale), (int)(820 * scale)));
 
         tray = new Tray(hWnd, Path.Combine(AppContext.BaseDirectory, "icon.ico"));
         tray.Open += ShowWindow;
@@ -40,6 +45,7 @@ public sealed partial class MainWindow : Window
         timer.Interval = TimeSpan.FromSeconds(5);
         timer.Tick += async (_, _) => { if (!busy) await Refresh(); };
         timer.Start();
+        Drift.Begin();
         _ = Refresh();
         var (startup, startupTray) = Startup.Read();
         rendering = true;
@@ -139,6 +145,16 @@ public sealed partial class MainWindow : Window
         SurfsharkSwitch.IsEnabled = Vpn.HasWireGuard && Vpn.HasSurfsharkConf && !busy;
         Power.IsEnabled = !busy;
         Busy.IsActive = busy;
+        // the ring turns while on, faster while working
+        var spin = busy || tailscale || surfshark;
+        Spin.SpeedRatio = busy ? 4 : 1;
+        if (spin != spinning) { if (spin) Spin.Begin(); else Spin.Stop(); spinning = spin; }
+        TailscaleCard.BorderBrush = Brush(tailscale ? Alpha(Indigo, 0x8C) : Alpha(Colors.White, 0x17));
+        SurfsharkCard.BorderBrush = Brush(surfshark ? Alpha(Teal, 0x8C) : Alpha(Colors.White, 0x17));
+        TailscaleCard.Background = Brush(tailscale ? Alpha(Indigo, 0x24) : Alpha(Colors.White, 0x0D));
+        SurfsharkCard.Background = Brush(surfshark ? Alpha(Teal, 0x1C) : Alpha(Colors.White, 0x0D));
+        PillDot.Fill = Brush(tailscale || surfshark ? Teal : Coral);
+        PillText.Text = tailscale || surfshark ? "PROTETTO" : "SPENTO";
         PowerIcon.Opacity = busy ? 0.4 : 1;
         TailscaleGet.Visibility = Vpn.HasTailscale ? Visibility.Collapsed : Visibility.Visible;
         WireGuardGet.Visibility = Vpn.HasWireGuard ? Visibility.Collapsed : Visibility.Visible;
@@ -157,10 +173,18 @@ public sealed partial class MainWindow : Window
         tray.ToggleLabel = tailscale || surfshark ? "Spegni le VPN" : "Accendi le VPN";
         if (title != lastTitle)
         {
+            var on = tailscale || surfshark;
             PaintTop.To = top;
             PaintBottom.To = bottom;
+            PaintRingTop.To = on ? top : Colors.White;
+            PaintRingBottom.To = on ? bottom : Colors.White;
+            // gradient stops of radial brushes don't animate: set straight away
+            HaloStop.Color = Alpha(top, 0xC0);
+            AuroraA.Color = Alpha(on ? top : Slate, on ? (byte)0x90 : (byte)0x50);
+            AuroraB.Color = Alpha(on ? bottom : Slate, on ? (byte)0x70 : (byte)0x40);
             Paint.Begin();
-            if (tailscale || surfshark) Pulse.Begin(); else { Pulse.Stop(); Halo.Opacity = 0; }
+            Ring.Opacity = on ? 0.95 : 0.3;
+            if (on) Pulse.Begin(); else { Pulse.Stop(); Halo.Opacity = 0; }
             tray.Update($"Vuppienne: {title}", lastTitle is null ? null : detail);
             lastTitle = title;
         }
