@@ -78,6 +78,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -156,8 +157,10 @@ class MainActivity : ComponentActivity() {
     private var showLogin by mutableStateOf(false)
     private var showMore by mutableStateOf(false)
     private var hasConf by mutableStateOf(false)
-    /** Country of the saved Surfshark server, e.g. "🇮🇹 Italia". */
+    /** Country of the saved server, e.g. "🇮🇹 Italia". */
     private var country by mutableStateOf<String?>(null)
+    /** The internet VPN in use: "Surfshark" or "Proton VPN". */
+    private var vpnName by mutableStateOf("Surfshark")
     private var update by mutableStateOf<Updater.Release?>(null)
     /** The TV page to send this phone's setup to, from the TV's QR code. */
     private var sendTo by mutableStateOf<String?>(null)
@@ -175,8 +178,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // always dark: light icons on the night background
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
-        hasConf = Vpn.conf.exists()
-        if (hasConf) country = Surfshark.country(Surfshark.hostOf(Vpn.conf.readText()))
+        loadConf()
         if (Build.VERSION.SDK_INT >= 33 && !isTv) {
             registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
                 .launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -202,7 +204,14 @@ class MainActivity : ComponentActivity() {
         if (sendTo == null) message = "Codice non valido: deve venire da Vuppienne sulla TV, nella stessa rete"
     }
 
-    /** Sends this phone's Surfshark setup to the TV's page (the same form the manual setup uses). */
+    /** Reads the saved internet VPN again, after a change. */
+    private fun loadConf() {
+        hasConf = Vpn.conf.exists()
+        country = Vpn.country()
+        vpnName = Vpn.name
+    }
+
+    /** Sends this phone's Surfshark or Proton setup to the TV's page (the same form the manual setup uses). */
     private fun sendToTv(url: String) = work {
         val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val body = "conf=" + java.net.URLEncoder.encode(Vpn.conf.readText(), "UTF-8")
@@ -267,7 +276,7 @@ class MainActivity : ComponentActivity() {
         val tailscale = s.loggedIn
         val surfshark = hasConf
         if (!tailscale && !surfshark) {
-            message = "Accedi a Tailscale o importa la configurazione Surfshark"
+            message = "Accedi a Tailscale o configura Surfshark o Proton VPN"
             return@work
         }
         if (!permitted()) return@work
@@ -300,10 +309,9 @@ class MainActivity : ComponentActivity() {
 
     private fun save(text: String, fastest: String? = null) = work {
         Vpn.saveConf(text, fastest)
-        hasConf = true
-        country = Surfshark.country(Surfshark.hostOf(text))
+        loadConf()
         importing = false
-        message = "Configurazione Surfshark salvata"
+        message = "Configurazione $vpnName salvata"
     }
 
     /** This app's own log (the VPN engine writes there), to send when something does not work. */
@@ -317,7 +325,7 @@ class MainActivity : ComponentActivity() {
         }
         val s = Vpn.state.value
         val head = "Vuppienne ${packageManager.getPackageInfo(packageName, 0).versionName} · Android ${Build.VERSION.RELEASE}\n" +
-            "Tailscale: ${s.tailscale} · Surfshark: ${s.surfshark}\n\n$report\n"
+            "Tailscale: ${s.tailscale} · $vpnName: ${s.surfshark}\n\n$report\n"
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, head + log.takeLast(200_000)), "Diagnostica Vuppienne"))
     }
 
@@ -383,7 +391,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 Sheet(showLogin, "Accedi a Tailscale", Icons.Rounded.Hub, Indigo, Violet, onClose = { showLogin = false }) { LoginContent(s) }
-                Sheet(importing, "Surfshark", Icons.Rounded.Shield, Aqua, Sky, onClose = { importing = false }) { ImportContent() }
+                Sheet(importing, "VPN per internet", Icons.Rounded.Shield, Aqua, Sky, onClose = { importing = false }) { ImportContent() }
                 Sheet(sendTo != null, "Copia sulla TV", Icons.Rounded.Tv, Aqua, Sky, onClose = { sendTo = null }) { sendShown.value?.let { SendContent(it) } }
                 Sheet(showMore, "Vuppienne", Icons.Rounded.PowerSettingsNew, top, bottom, onClose = { showMore = false }) { MoreContent() }
                 Toast(Modifier.align(Alignment.BottomCenter))
@@ -545,7 +553,7 @@ class MainActivity : ComponentActivity() {
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             Tile(
-                name = "Surfshark", lane = "Internet", icon = Icons.Rounded.Shield, a = Aqua, b = Sky,
+                name = vpnName, lane = "Internet", icon = Icons.Rounded.Shield, a = Aqua, b = Sky,
                 on = s.surfshark,
                 detail = if (!hasConf) "Non configurato" else if (s.surfshark) country ?: "Traffico protetto" else "Spento" + (country?.let { " · $it" } ?: ""),
                 onClick = ::toggleSurfshark,
@@ -827,7 +835,7 @@ class MainActivity : ComponentActivity() {
     private fun ColumnScope.ImportContent() {
         val receiver = remember { runCatching { ConfReceiver { text, fastest -> runOnUiThread { save(text, fastest) } } }.getOrNull() }
         DisposableEffect(Unit) { onDispose { receiver?.close() } }
-        val saved = remember { runCatching { Vpn.conf.readText() }.getOrNull() }
+        val saved = remember { runCatching { Vpn.surfsharkConf.readText() }.getOrNull() }
         var key by remember { mutableStateOf(Surfshark.keyOf(saved) ?: "") }
         var fastest by remember { mutableStateOf(Vpn.fastest != null) }
         var host by remember { mutableStateOf(Surfshark.hostOf(saved)) }
@@ -836,82 +844,102 @@ class MainActivity : ComponentActivity() {
         var servers by remember { mutableStateOf(Surfshark.servers) }
         var loadError by remember { mutableStateOf(false) }
         var fromPhone by remember { mutableStateOf(isTv) }
+        var protonTab by remember { mutableStateOf(Vpn.proton) }
         LaunchedEffect(Unit) {
             runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Surfshark.load() } }
                 .onSuccess { servers = it }.onFailure { loadError = true }
         }
-        Hint("Sul sito Surfshark apri VPN → Configurazione manuale → WireGuard e genera una coppia di chiavi. Incolla qui la chiave privata.")
-        Field(key, { key = it.trim() }, "Chiave privata", mono = true)
-
-        Step("Server")
-        Segmented(fastest, onFastest = { fastest = true; query = "" }, onFixed = { fastest = false; query = "" })
-        if (servers.isEmpty()) {
-            Hint(if (loadError) "Elenco dei server non disponibile: controlla la connessione, oppure usa il file .conf." else "Carico i server…")
-        } else {
-            AnimatedContent(fastest, label = "mode") { f ->
-                Text(
-                    if (f) "A ogni accensione Vuppienne sceglie il server che risponde prima. Tocca i paesi da escludere."
-                    else "Scegli un server fisso. La chiave resta anche se cambi paese.",
-                    color = Dim, fontSize = 13.sp, lineHeight = 18.sp,
-                )
+        Segmented(
+            !protonTab, "Surfshark" to Icons.Rounded.Shield, "Proton VPN" to Icons.Rounded.Lock,
+            onFirst = { protonTab = false }, onSecond = { protonTab = true },
+        )
+        if (protonTab) {
+            Hint(
+                "Proton VPN non ha un elenco pubblico dei server: sul sito account.protonvpn.com apri Download → Configurazioni WireGuard, " +
+                    "scegli il server e scarica il file .conf, poi sceglilo qui sotto. Per cambiare paese importa un altro file.",
+            )
+            if (Vpn.protonConf.exists() && !Vpn.proton) {
+                val saved = Surfshark.protonCountry(runCatching { Vpn.protonConf.readText() }.getOrNull())
+                Button("Usa Proton VPN" + (saved?.let { " · $it" } ?: ""), icon = Icons.Rounded.Lock) {
+                    work { Vpn.useProton(true); loadConf(); importing = false; message = "Ora usi Proton VPN" }
+                }
             }
-            Field(query, { query = it }, if (fastest) "Cerca i paesi da escludere" else "Cerca paese o città")
-            // With the fastest server the list is of countries, to exclude some
-            val rows = if (fastest) Surfshark.countries(servers) else servers.map { it.host to it.label }
-            val shown = rows.filter { query.isBlank() || it.second.contains(query.trim(), ignoreCase = true) }
-            Column(
-                Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(20.dp))
-                    .background(Color.Black.copy(alpha = 0.25f)).border(1.dp, Line, RoundedCornerShape(20.dp))
-                    .verticalScroll(rememberScrollState()).padding(6.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                shown.forEach { (id, label) ->
-                    val selected = if (fastest) id.uppercase() in Surfshark.codes(exclude) else id == host
-                    val tint = if (fastest) Color(0xFFFF6B7A) else Aqua
-                    Focusable(
-                        RoundedCornerShape(14.dp), if (selected) tint.copy(alpha = 0.16f) else Color.Transparent, Color.Transparent, Modifier.fillMaxWidth(),
-                        onClick = {
-                            if (fastest) exclude = Surfshark.codes(exclude).let { if (selected) it - id.uppercase() else it + id.uppercase() }.joinToString(",")
-                            else host = id
-                        },
-                    ) {
-                        Row(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(label, Modifier.weight(1f), color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            AnimatedVisibility(selected, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
-                                if (fastest) Text("ESCLUSO", color = tint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                                else Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = tint)
+        } else {
+            Hint("Sul sito Surfshark apri VPN → Configurazione manuale → WireGuard e genera una coppia di chiavi. Incolla qui la chiave privata.")
+            Field(key, { key = it.trim() }, "Chiave privata", mono = true)
+
+            Step("Server")
+            Segmented(
+                fastest, "Il più veloce" to Icons.Rounded.Bolt, "Server fisso" to Icons.Rounded.Place,
+                onFirst = { fastest = true; query = "" }, onSecond = { fastest = false; query = "" },
+            )
+            if (servers.isEmpty()) {
+                Hint(if (loadError) "Elenco dei server non disponibile: controlla la connessione, oppure usa il file .conf." else "Carico i server…")
+            } else {
+                AnimatedContent(fastest, label = "mode") { f ->
+                    Text(
+                        if (f) "A ogni accensione Vuppienne sceglie il server che risponde prima. Tocca i paesi da escludere."
+                        else "Scegli un server fisso. La chiave resta anche se cambi paese.",
+                        color = Dim, fontSize = 13.sp, lineHeight = 18.sp,
+                    )
+                }
+                Field(query, { query = it }, if (fastest) "Cerca i paesi da escludere" else "Cerca paese o città")
+                // With the fastest server the list is of countries, to exclude some
+                val rows = if (fastest) Surfshark.countries(servers) else servers.map { it.host to it.label }
+                val shown = rows.filter { query.isBlank() || it.second.contains(query.trim(), ignoreCase = true) }
+                Column(
+                    Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(20.dp))
+                        .background(Color.Black.copy(alpha = 0.25f)).border(1.dp, Line, RoundedCornerShape(20.dp))
+                        .verticalScroll(rememberScrollState()).padding(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    shown.forEach { (id, label) ->
+                        val selected = if (fastest) id.uppercase() in Surfshark.codes(exclude) else id == host
+                        val tint = if (fastest) Color(0xFFFF6B7A) else Aqua
+                        Focusable(
+                            RoundedCornerShape(14.dp), if (selected) tint.copy(alpha = 0.16f) else Color.Transparent, Color.Transparent, Modifier.fillMaxWidth(),
+                            onClick = {
+                                if (fastest) exclude = Surfshark.codes(exclude).let { if (selected) it - id.uppercase() else it + id.uppercase() }.joinToString(",")
+                                else host = id
+                            },
+                        ) {
+                            Row(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(label, Modifier.weight(1f), color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                AnimatedVisibility(selected, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+                                    if (fastest) Text("ESCLUSO", color = tint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                                    else Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = tint)
+                                }
                             }
                         }
                     }
                 }
-            }
-            val server = servers.firstOrNull { it.host == host }
-            val excluded = Surfshark.codes(exclude).mapNotNull { c -> servers.firstOrNull { it.code.uppercase() == c }?.country }.joinToString(", ").ifEmpty { null }
-            Button(
-                when {
-                    fastest -> "Usa il più veloce" + (excluded?.let { ", tranne $it" } ?: "")
-                    server == null -> "Scegli un server"
-                    else -> "Usa ${server.country} · ${server.location}"
-                },
-                icon = if (fastest) Icons.Rounded.Bolt else Icons.Rounded.Place,
-            ) {
-                when {
-                    key.isBlank() -> message = "Incolla la chiave privata di Surfshark"
-                    fastest -> work {
-                        message = "Cerco il server più veloce…"
-                        // Measured outside the tunnel: Surfshark goes off for a moment, then comes back on the new server
-                        val wasOn = Vpn.state.value.surfshark
-                        if (wasOn) Vpn.switch(this@MainActivity, null, false, stopWhenIdle = false)
-                        val best = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Surfshark.fastest(exclude.ifEmpty { null }) }
-                        Vpn.saveConf(Surfshark.conf(key, best), exclude)
-                        if (wasOn) Vpn.switch(this@MainActivity, null, true)
-                        hasConf = true
-                        country = Surfshark.country(best.host)
-                        importing = false
-                        message = "Il più veloce ora: ${best.country} · ${best.location}"
+                val server = servers.firstOrNull { it.host == host }
+                val excluded = Surfshark.codes(exclude).mapNotNull { c -> servers.firstOrNull { it.code.uppercase() == c }?.country }.joinToString(", ").ifEmpty { null }
+                Button(
+                    when {
+                        fastest -> "Usa il più veloce" + (excluded?.let { ", tranne $it" } ?: "")
+                        server == null -> "Scegli un server"
+                        else -> "Usa ${server.country} · ${server.location}"
+                    },
+                    icon = if (fastest) Icons.Rounded.Bolt else Icons.Rounded.Place,
+                ) {
+                    when {
+                        key.isBlank() -> message = "Incolla la chiave privata di Surfshark"
+                        fastest -> work {
+                            message = "Cerco il server più veloce…"
+                            // Measured outside the tunnel: Surfshark goes off for a moment, then comes back on the new server
+                            val wasOn = Vpn.state.value.surfshark
+                            if (wasOn) Vpn.switch(this@MainActivity, null, false, stopWhenIdle = false)
+                            val best = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Surfshark.fastest(exclude.ifEmpty { null }) }
+                            Vpn.saveConf(Surfshark.conf(key, best), exclude)
+                            if (wasOn) Vpn.switch(this@MainActivity, null, true)
+                            loadConf()
+                            importing = false
+                            message = "Il più veloce ora: ${best.country} · ${best.location}"
+                        }
+                        server == null -> message = "Scegli un server"
+                        else -> save(Surfshark.conf(key, server))
                     }
-                    server == null -> message = "Scegli un server"
-                    else -> save(Surfshark.conf(key, server))
                 }
             }
         }
@@ -919,7 +947,7 @@ class MainActivity : ComponentActivity() {
         Step("Altri modi")
         val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
         if (picker.resolveActivity(packageManager) != null) {
-            ActionRow(Icons.Rounded.Description, "Scegli il file .conf", "Scaricato dal sito Surfshark") { pickConf.launch(arrayOf("*/*")) }
+            ActionRow(Icons.Rounded.Description, "Scegli il file .conf", "Scaricato dal sito Surfshark o Proton VPN") { pickConf.launch(arrayOf("*/*")) }
         }
         receiver?.url?.let { url ->
             ActionRow(Icons.Rounded.QrCode2, "Dal telefono", if (fromPhone) "Inquadra il codice, sulla stessa rete Wi-Fi" else "Mostra il codice da inquadrare") { fromPhone = !fromPhone }
@@ -938,16 +966,16 @@ class MainActivity : ComponentActivity() {
         Text(text.uppercase(), Modifier.padding(top = 6.dp), color = Faint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.6.sp)
     }
 
-    /** "Il più veloce" | "Server fisso", with a sliding highlight. */
+    /** Two choices, like "Il più veloce" | "Server fisso", with a sliding highlight. */
     @Composable
-    private fun Segmented(fastest: Boolean, onFastest: () -> Unit, onFixed: () -> Unit) {
-        val x by animateFloatAsState(if (fastest) 0f else 1f, spring(dampingRatio = 0.7f, stiffness = 450f), label = "seg")
+    private fun Segmented(first: Boolean, a: Pair<String, ImageVector>, b: Pair<String, ImageVector>, onFirst: () -> Unit, onSecond: () -> Unit) {
+        val x by animateFloatAsState(if (first) 0f else 1f, spring(dampingRatio = 0.7f, stiffness = 450f), label = "seg")
         BoxWithConstraints(Modifier.fillMaxWidth().height(50.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f)).border(1.dp, Line, CircleShape).padding(4.dp)) {
             val half = maxWidth / 2
             Box(Modifier.graphicsLayer { translationX = x * half.toPx() }.width(half).fillMaxHeight().clip(CircleShape).background(Brush.horizontalGradient(listOf(Aqua, Sky))))
             Row(Modifier.fillMaxSize()) {
-                listOf(Triple("Il più veloce", Icons.Rounded.Bolt, onFastest), Triple("Server fisso", Icons.Rounded.Place, onFixed)).forEachIndexed { i, (label, icon, click) ->
-                    val active = (i == 0) == fastest
+                listOf(Triple(a.first, a.second, onFirst), Triple(b.first, b.second, onSecond)).forEachIndexed { i, (label, icon, click) ->
+                    val active = (i == 0) == first
                     Focusable(CircleShape, Color.Transparent, Color.Transparent, Modifier.weight(1f).fillMaxHeight(), onClick = click) {
                         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                             Icon(icon, null, Modifier.size(16.dp), tint = if (active) Void else Dim)
@@ -963,10 +991,10 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun ColumnScope.SendContent(url: String) {
         if (!hasConf) {
-            Hint("Su questo telefono Surfshark non è ancora configurato.")
+            Hint("Su questo telefono né Surfshark né Proton VPN sono ancora configurati.")
         } else {
             Hint(
-                "La TV (${Uri.parse(url).host}) prende la configurazione Surfshark di questo telefono. " +
+                "La TV (${Uri.parse(url).host}) prende la configurazione $vpnName di questo telefono. " +
                     "Tailscale invece si attiva sulla TV con il suo accesso.",
             )
             Button("Invia alla TV", icon = Icons.Rounded.Tv) { sendToTv(url) }
@@ -982,7 +1010,7 @@ class MainActivity : ComponentActivity() {
         ) {
             Text("PERCORSO DEL TRAFFICO", color = Faint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.6.sp)
             Lane("Tailnet", if (s.tailscaleOn) "Tailscale" else "Spenta", s.tailscaleOn, Indigo, Violet)
-            Lane("Internet", if (s.surfshark) "Surfshark" else "Diretto", s.surfshark, Aqua, Sky)
+            Lane("Internet", if (s.surfshark) vpnName else "Diretto", s.surfshark, Aqua, Sky)
             Lane("Rete di casa", "Diretta", true, Slate, Color(0xFF7A849C))
         }
     }
@@ -990,8 +1018,8 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun ColumnScope.MoreContent() {
         Hint(
-            "Tailscale e Surfshark girano insieme dentro un'unica VPN: la tailnet passa da Tailscale, " +
-                "tutto il resto da Surfshark. La rete di casa resta raggiungibile.",
+            "Tailscale e $vpnName girano insieme dentro un'unica VPN: la tailnet passa da Tailscale, " +
+                "tutto il resto da $vpnName. La rete di casa resta raggiungibile.",
         )
         update?.let { u -> Button("Aggiorna alla versione ${u.version}", icon = Icons.Rounded.Downloading) { installUpdate(u) } }
         ActionRow(Icons.Rounded.Refresh, "Cerca aggiornamenti", "Versione installata: $version", ::checkUpdate)

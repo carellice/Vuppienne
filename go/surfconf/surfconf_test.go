@@ -38,3 +38,30 @@ func TestParse(t *testing.T) {
 		t.Error("incomplete config accepted")
 	}
 }
+
+// A Proton VPN config as its site downloads it: comments, an IPv6 address and the endpoint as an IP.
+const proton = `[Interface]
+# Key for vuppienne
+# Bouncing = 7
+# NetShield = 1
+# VPN Accelerator = on
+PrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=
+Address = 10.2.0.2/32, 2a07:b944::2:2/128
+DNS = 10.2.0.1, 2a07:b944::2:1
+
+[Peer]
+# IT#12
+PublicKey = xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=
+AllowedIPs = 0.0.0.0/0, ::/0
+Endpoint = 185.159.157.1:51820
+`
+
+func TestParseProton(t *testing.T) {
+	c, err := Parse(proton)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Endpoint != "185.159.157.1:51820" || len(c.Addresses) != 2 || c.DNS[0] != netip.MustParseAddr("10.2.0.1") {
+		t.Fatalf("got %+v", c)
+	}
+}

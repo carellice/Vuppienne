@@ -167,13 +167,14 @@
                                 <ToggleSwitch x:Name="SurfsharkSwitch" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" Margin="0,0,-12,0" Toggled="Switch_Toggled" />
                             </Grid>
                             <TextBlock Text="INTERNET" Style="{StaticResource Lane}" Foreground="#5FF0DA" />
-                            <TextBlock Text="Surfshark" FontSize="18" FontWeight="SemiBold" />
+                            <TextBlock x:Name="VpnName" Text="Surfshark" FontSize="18" FontWeight="SemiBold" />
                             <TextBlock x:Name="SurfsharkText" Text="…" Style="{StaticResource Secondary}" MinHeight="34" />
                             <HyperlinkButton x:Name="WireGuardGet" Content="Installa WireGuard" Padding="0" Visibility="Collapsed" NavigateUri="https://www.wireguard.com/install/" />
                             <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
                                 <Button Content="Chiave e server" Style="{StaticResource Chip}" Click="Manual_Click" />
-                                <Button x:Name="ImportButton" Content=".conf" Style="{StaticResource Chip}" Click="Import_Click" ToolTipService.ToolTip="Importa file .conf" />
+                                <Button x:Name="ImportButton" Content=".conf" Style="{StaticResource Chip}" Click="Import_Click" ToolTipService.ToolTip="Importa file .conf di Surfshark o Proton VPN" />
                             </StackPanel>
+                            <HyperlinkButton x:Name="SwitchVpn" Padding="0" Margin="0,6,0,0" Visibility="Collapsed" Click="SwitchVpn_Click" />
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -204,6 +205,9 @@
                         <Rectangle Height="1" Fill="#17FFFFFF" />
                         <TextBlock Style="{StaticResource Secondary}">
                             Surfshark: dal sito Surfshark apri VPN → Configurazione manuale → WireGuard e genera una coppia di chiavi. Inserisci la chiave privata con «Chiave e server» e scegli il server, oppure scarica il file .conf e importalo.
+                        </TextBlock>
+                        <TextBlock Style="{StaticResource Secondary}">
+                            Proton VPN: dal sito account.protonvpn.com apri Download → Configurazioni WireGuard, scegli il server e scarica il file .conf, poi importalo con «.conf». Per cambiare paese importa un altro file. Surfshark e Proton restano salvati entrambi: «Passa a…» cambia quello in uso.
                         </TextBlock>
                         <HyperlinkButton x:Name="CheckUpdate" Padding="0" Click="CheckUpdate_Click" />
                     </StackPanel>

@@ -5,22 +5,32 @@ using System.Text.RegularExpressions;
 
 namespace Vuppienne;
 
-/// Drives the official Tailscale client (tailscale.exe) and a WireGuard for Windows tunnel with the Surfshark config.
+/// Drives the official Tailscale client (tailscale.exe) and a WireGuard for Windows tunnel with the Surfshark
+/// or Proton VPN config. Both configs stay saved; the tunnel uses the chosen one.
 static class Vpn
 {
     static readonly string ProgramFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
     public static string TailscaleExe => Path.Combine(ProgramFiles, "Tailscale", "tailscale.exe");
     public static string WireGuardExe => Path.Combine(ProgramFiles, "WireGuard", "wireguard.exe");
     static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vuppienne");
-    public static string ConfPath => Path.Combine(Dir, "surfshark.conf");
-    const string Tunnel = "surfshark";
+    static string SurfsharkPath => Path.Combine(Dir, "surfshark.conf");
+    static string ProtonPath => Path.Combine(Dir, "proton.conf");
+    /// WireGuard names each tunnel after its file: "surfshark" or "proton".
+    static string ConfPath => Proton ? ProtonPath : SurfsharkPath;
+    static readonly string[] Tunnels = ["surfshark", "proton"];
+    /// This file marks Proton VPN as the one in use.
+    static string ProtonChosen => Path.Combine(Dir, "use-proton");
+    public static bool Proton => File.Exists(ProtonChosen);
+    public static string Name => Proton ? "Proton VPN" : "Surfshark";
+    /// The config not in use, when saved: switching to it needs no setup.
+    public static string? Other => Proton ? (File.Exists(SurfsharkPath) ? "Surfshark" : null) : (File.Exists(ProtonPath) ? "Proton VPN" : null);
     /// "Fastest server" mode: the file holds the excluded countries, one per line (empty for none); no file = a fixed server.
     static string FastestPath => Path.Combine(Dir, "fastest.txt");
     public static string[]? FastestExclude => File.Exists(FastestPath) ? File.ReadAllLines(FastestPath).Where(l => l.Trim() != "").ToArray() : null;
 
     public static bool HasTailscale => File.Exists(TailscaleExe);
     public static bool HasWireGuard => File.Exists(WireGuardExe);
-    public static bool HasSurfsharkConf => File.Exists(ConfPath);
+    public static bool HasConf => File.Exists(ConfPath);
 
     static async Task<(int Code, string Output)> Run(string exe, string args)
     {
@@ -54,16 +64,19 @@ static class Vpn
 
     public static async Task<bool> SurfsharkOn()
     {
-        var (_, output) = await Run("sc.exe", $"query \"WireGuardTunnel${Tunnel}\"");
-        return output.Contains("RUNNING");
+        foreach (var tunnel in Tunnels)
+            if ((await Run("sc.exe", $"query \"WireGuardTunnel${tunnel}\"")).Output.Contains("RUNNING")) return true;
+        return false;
     }
 
     public static async Task SetSurfshark(bool on)
     {
-        // a stopped tunnel service would block a new install: always remove it first
-        var (code, output) = await Run(WireGuardExe, $"/uninstalltunnelservice {Tunnel}");
+        // a stopped tunnel service would block a new install: always remove it first, and the other provider's too
+        int code = 0;
+        string output = "";
+        foreach (var tunnel in Tunnels) (code, output) = await Run(WireGuardExe, $"/uninstalltunnelservice {tunnel}");
         // fastest mode: pick again now that the tunnel is down, so the times are measured outside it
-        if (on && FastestExclude is { } exclude && Saved(@"^\s*PrivateKey\s*=\s*(\S+)") is string key)
+        if (on && !Proton && FastestExclude is { } exclude && Saved(@"^\s*PrivateKey\s*=\s*(\S+)") is string key)
         {
             try { SaveSurfshark(ManualConf(key, await Fastest(exclude)), exclude); } catch (Exception) { /* keep the last server */ }
         }
@@ -71,16 +84,35 @@ static class Vpn
         if (on && code != 0) throw new Exception(output.Trim());
     }
 
-    /// Saves the Surfshark WireGuard config. A full-tunnel 0.0.0.0/0 turns on WireGuard's kill switch,
-    /// which would block Tailscale; two /1 halves route the same traffic without it, and Tailscale's
-    /// more specific 100.64.0.0/10 route keeps the tailnet working.
-    public static void ImportSurfshark(string source) => SaveSurfshark(File.ReadAllText(source));
+    /// A .conf from Surfshark (its servers are *.surfshark.com) or, anything else, from Proton VPN; it becomes the one in use.
+    public static void Import(string source)
+    {
+        var text = File.ReadAllText(source);
+        if (Regex.IsMatch(text, @"^\s*Endpoint\s*=\s*[^:\s]+\.surfshark\.com", RegexOptions.Multiline | RegexOptions.IgnoreCase)) { SaveSurfshark(text); return; }
+        Check(text);
+        File.WriteAllText(ProtonPath, SplitDefaultRoute(text));
+        UseProton(true); // the fastest choice is Surfshark's: kept for when it is back in use
+    }
 
-    public static void SaveSurfshark(string text, IEnumerable<string>? fastestExclude = null)
+    public static void UseProton(bool on)
+    {
+        if (on) File.WriteAllText(ProtonChosen, ""); else File.Delete(ProtonChosen);
+    }
+
+    static void Check(string text)
     {
         if (!text.Contains("[Interface]") || !text.Contains("[Peer]")) throw new Exception("Non è un file di configurazione WireGuard.");
         Directory.CreateDirectory(Dir);
-        File.WriteAllText(ConfPath, SplitDefaultRoute(text));
+    }
+
+    /// Saves the Surfshark WireGuard config. A full-tunnel 0.0.0.0/0 turns on WireGuard's kill switch,
+    /// which would block Tailscale; two /1 halves route the same traffic without it, and Tailscale's
+    /// more specific 100.64.0.0/10 route keeps the tailnet working (the same for Proton's, in Import).
+    public static void SaveSurfshark(string text, IEnumerable<string>? fastestExclude = null)
+    {
+        Check(text);
+        File.WriteAllText(SurfsharkPath, SplitDefaultRoute(text));
+        UseProton(false);
         if (fastestExclude != null) File.WriteAllLines(FastestPath, fastestExclude); else File.Delete(FastestPath);
     }
 
@@ -143,13 +175,15 @@ static class Vpn
         return $"[Interface]\nPrivateKey = {privateKey}\nAddress = 10.14.0.2/16\nDNS = 162.252.172.57, 149.154.159.92\n\n[Peer]\nPublicKey = {server.PublicKey}\nAllowedIPs = 0.0.0.0/0\nEndpoint = {server.Host}:51820\n";
     }
 
-    public static string? Saved(string pattern) =>
-        HasSurfsharkConf ? Regex.Match(File.ReadAllText(ConfPath), pattern, RegexOptions.Multiline | RegexOptions.IgnoreCase) is { Success: true } m ? m.Groups[1].Value : null : null;
+    /// A value from the saved Surfshark config.
+    public static string? Saved(string pattern, string? path = null) =>
+        File.Exists(path ??= SurfsharkPath) ? Regex.Match(File.ReadAllText(path), pattern, RegexOptions.Multiline | RegexOptions.IgnoreCase) is { Success: true } m ? m.Groups[1].Value : null : null;
 
-    /// Country of the saved Surfshark server, from its host (it-mil.prod.surfshark.com; Surfshark writes the UK as uk).
+    /// Country of the server in use: from the Surfshark host (it-mil.prod.surfshark.com), or from the comment
+    /// Proton writes over its peer ("# IT#12", Secure Core "# CH-IT#1"). Both write the UK as uk.
     public static string? Country()
     {
-        var code = Saved(@"^\s*Endpoint\s*=\s*([a-z]{2})-")?.ToUpperInvariant();
+        var code = (Proton ? Saved(@"^\s*#\s*(?:[a-z]{2}-)?([a-z]{2})#\d+", ProtonPath) : Saved(@"^\s*Endpoint\s*=\s*([a-z]{2})-"))?.ToUpperInvariant();
         if (code == null) return null;
         try { return new RegionInfo(code == "UK" ? "GB" : code).DisplayName; }
         catch (ArgumentException) { return null; }

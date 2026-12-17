@@ -13,8 +13,8 @@ import libtailscale.Libtailscale
 import org.json.JSONObject
 
 /**
- * Tailscale and Surfshark share one Android VPN, run by the Go engine:
- * Tailscale gets the tailnet, Surfshark everything else.
+ * Tailscale and Surfshark (or Proton VPN) share one Android VPN, run by the Go engine:
+ * Tailscale gets the tailnet, Surfshark or Proton everything else.
  */
 object Vpn {
     data class State(
@@ -34,8 +34,29 @@ object Vpn {
     private lateinit var app: App
     private var ready: CompletableDeferred<Unit>? = null
 
-    val conf: File get() = File(app.filesDir, "surfshark.conf")
+    // Surfshark and Proton VPN both stay saved; the internet tunnel uses the chosen one
+    val surfsharkConf: File get() = File(app.filesDir, "surfshark.conf")
+    val protonConf: File get() = File(app.filesDir, "proton.conf")
+    val conf: File get() = if (proton) protonConf else surfsharkConf
     private val prefs by lazy { app.getSharedPreferences("vuppienne", Context.MODE_PRIVATE) }
+
+    val proton: Boolean get() = prefs.getBoolean("proton", false)
+    val name: String get() = if (proton) "Proton VPN" else "Surfshark"
+
+    /** Country of the chosen server, e.g. "🇮🇹 Italia". */
+    fun country(): String? {
+        val text = runCatching { conf.readText() }.getOrNull()
+        return if (proton) Surfshark.protonCountry(text) else Surfshark.country(Surfshark.hostOf(text))
+    }
+
+    /** Anything not from Surfshark (whose servers are *.surfshark.com) counts as Proton VPN. */
+    fun isProton(text: String) = Surfshark.hostOf(text)?.endsWith("surfshark.com", ignoreCase = true) != true
+
+    /** Switches the internet tunnel to the other saved config. */
+    suspend fun useProton(on: Boolean) = withContext(Dispatchers.IO) {
+        prefs.edit().putBoolean("proton", on).apply()
+        if (state.value.surfshark) surfshark(true)
+    }
     var wantSurfshark: Boolean
         get() = prefs.getBoolean("surfshark", false) && conf.exists()
         private set(v) { prefs.edit().putBoolean("surfshark", v).apply() }
@@ -47,7 +68,7 @@ object Vpn {
 
     /** In fastest mode, picks the fastest server again before Surfshark turns on. */
     private fun repickFastest() {
-        val exclude = fastest ?: return
+        val exclude = fastest?.takeIf { !proton } ?: return
         val key = Surfshark.keyOf(runCatching { conf.readText() }.getOrNull()) ?: return
         runCatching { conf.writeText(Surfshark.conf(key, Surfshark.fastest(exclude.ifEmpty { null }))) }
     }
@@ -148,11 +169,13 @@ object Vpn {
         if (!state.value.anyOn) stopService(app)
     }
 
-    /** Saves a Surfshark WireGuard config after checking it. */
+    /** Saves a Surfshark or Proton VPN WireGuard config after checking it, and makes it the one in use. */
     suspend fun saveConf(text: String, fastest: String? = null) = withContext(Dispatchers.IO) {
         Libtailscale.checkSurfshark(text)
-        conf.writeText(text)
-        this@Vpn.fastest = fastest
+        val proton = isProton(text)
+        (if (proton) protonConf else surfsharkConf).writeText(text)
+        prefs.edit().putBoolean("proton", proton).apply()
+        if (!proton) this@Vpn.fastest = fastest // the fastest choice is Surfshark's, kept while Proton is in use
         if (state.value.surfshark) surfshark(true) // reload with the new server
     }
 
@@ -197,11 +220,11 @@ object Vpn {
     }
 
     fun statusText(s: State): Pair<String, String> {
-        val country = if (s.surfshark) Surfshark.country(Surfshark.hostOf(runCatching { conf.readText() }.getOrNull())) else null
+        val country = if (s.surfshark) country() else null
         return when {
             s.tailscaleOn && s.surfshark -> "Tutto acceso" to ("Tailnet e traffico protetto insieme" + (country?.let { " · $it" } ?: ""))
             s.tailscaleOn -> "Tailscale attivo" to (s.ip?.let { "Connesso alla tailnet · $it" } ?: "Connessione alla tailnet…")
-            s.surfshark -> "Surfshark attivo" to (country?.let { "Connesso da $it" } ?: "Il tuo traffico è protetto")
+            s.surfshark -> "$name attivo" to (country?.let { "Connesso da $it" } ?: "Il tuo traffico è protetto")
             else -> "Disconnesso" to "Tocca il pulsante per accendere"
         }
     }

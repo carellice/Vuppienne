@@ -113,12 +113,22 @@ func (b *backend) updateTUN(rcfg *router.Config, dcfg *dns.OSConfig) error {
 			netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0"))
 		// keep the home network reachable (TV casting, local servers), unless a
 		// Tailscale subnet route lives there
-		withDefault.LocalRoutes = append([]netip.Prefix(nil), rcfg.LocalRoutes...)
+		var lans []netip.Prefix
 		for _, lan := range lanRanges {
 			if !overlapsAny(lan, rcfg.Routes) {
-				withDefault.LocalRoutes = append(withDefault.LocalRoutes, lan)
+				lans = append(lans, lan)
 			}
 		}
+		// but a resolver inside the tunnel stays in it (Proton VPN's is 10.2.0.1)
+		var tunnelDNS []netip.Prefix
+		for _, a := range surf.conf.DNS {
+			tunnelDNS = append(tunnelDNS, netip.PrefixFrom(a, a.BitLen()))
+		}
+		lan4, lan6, err := rangescalc.Calculate(lans, tunnelDNS)
+		if err != nil {
+			return err
+		}
+		withDefault.LocalRoutes = append(append(append([]netip.Prefix(nil), rcfg.LocalRoutes...), lan4...), lan6...)
 		rcfg = &withDefault
 	}
 	if dcfg != nil {

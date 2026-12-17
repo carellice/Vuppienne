@@ -5,7 +5,7 @@
 <h1 align="center">Vuppienne</h1>
 
 <p align="center">
-  Tailscale e Surfshark <b>accesi insieme</b>, in un'unica app.<br>
+  Tailscale e Surfshark (o Proton VPN) <b>accesi insieme</b>, in un'unica app.<br>
   Android, Android TV e Windows. Un pulsante per accendere e spegnere, una notifica con lo stato.
 </p>
 
@@ -47,6 +47,8 @@ In **Impostazioni e informazioni** **Avvia con Windows** fa partire Vuppienne al
    - **copia dal telefono** (sulla TV): se Vuppienne è già configurato sul telefono, inquadra il codice QR e nella pagina tocca **Copia dal telefono**: Vuppienne sul telefono chiede conferma e manda alla TV la stessa configurazione Surfshark. Tailscale invece si attiva sulla TV con il suo accesso.
 
    Per cambiare paese basta toccare **Cambia server** e scegliere un altro server: la chiave resta.
+
+   **Proton VPN** al posto di Surfshark: su [account.protonvpn.com](https://account.protonvpn.com) apri **Download → Configurazioni WireGuard**, scegli il server e scarica il file `.conf`; in Vuppienne apri la scheda **Proton VPN** e scegli il file (o invialo **dal telefono**). Proton non ha un elenco pubblico dei server, quindi per cambiare paese importi un altro file. Surfshark e Proton restano salvati entrambi: **Usa Proton VPN** / **Passa a…** (su Windows) cambia quello in uso. Su Windows importa il file con **.conf**.
 3. Premi il pulsante grande.
 
 ### DNS
@@ -84,4 +86,4 @@ Windows: `dotnet publish windows/Vuppienne -c Release -o out`
 ## Licenze
 
 La cartella `go/libtailscale` e parte del codice Android vengono dal [client Android di Tailscale](https://github.com/tailscale/tailscale-android), licenza BSD-3-Clause (vedi `go/LICENSE-tailscale`).
-Vuppienne non è un prodotto di Tailscale Inc. né di Surfshark.
+Vuppienne non è un prodotto di Tailscale Inc., di Surfshark né di Proton.

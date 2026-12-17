@@ -79,9 +79,16 @@ object Surfshark {
     fun keyOf(conf: String?): String? = conf?.let { Regex("""(?im)^\s*PrivateKey\s*=\s*(\S+)""").find(it)?.groupValues?.get(1) }
     fun hostOf(conf: String?): String? = conf?.let { Regex("""(?im)^\s*Endpoint\s*=\s*([^:\s]+)""").find(it)?.groupValues?.get(1) }
 
-    /** "🇮🇹 Italia" from a server host like it-mil.prod.surfshark.com (Surfshark writes the UK as uk). */
-    fun country(host: String?): String? {
-        val code = host?.substringBefore('-')?.uppercase()?.takeIf { it.length == 2 }?.let { if (it == "UK") "GB" else it } ?: return null
+    /** "🇮🇹 Italia" from a server host like it-mil.prod.surfshark.com. */
+    fun country(host: String?): String? = countryOf(host?.substringBefore('-'))
+
+    /** "🇮🇹 Italia" from a Proton VPN config: its peer comment names the server, like "# IT#12" (Secure Core: "# CH-IT#1"). */
+    fun protonCountry(conf: String?): String? =
+        countryOf(conf?.let { Regex("""(?m)^\s*#\s*(?:[A-Za-z]{2}-)?([A-Za-z]{2})#\d+""").find(it)?.groupValues?.get(1) })
+
+    // Surfshark and Proton write the UK as uk
+    private fun countryOf(raw: String?): String? {
+        val code = raw?.uppercase()?.takeIf { it.length == 2 }?.let { if (it == "UK") "GB" else it } ?: return null
         val name = Locale("", code).getDisplayCountry(Locale.ITALIAN).takeIf { it.isNotBlank() && it != code } ?: return null
         return "${flag(code)} $name"
     }

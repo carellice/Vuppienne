@@ -9,7 +9,7 @@ import kotlin.concurrent.thread
 
 /**
  * A one-page web server on the home network, for TVs without a file picker:
- * the phone opens the shown address and sends the Surfshark .conf.
+ * the phone opens the shown address and sends the Surfshark or Proton VPN .conf.
  * Runs only while the import dialog is open; the random path is the password.
  */
 class ConfReceiver(private val onConf: (String, String?) -> Unit) {
@@ -96,17 +96,17 @@ class ConfReceiver(private val onConf: (String, String?) -> Unit) {
             // Chrome opens Vuppienne on the phone, which asks before sending its Surfshark setup back to this page
             val copy = "intent://send?to=${java.net.URLEncoder.encode(url, "UTF-8")}#Intent;scheme=vuppienne;package=dev.vuppienne;end"
             val phone = """<h2>Usa i dati di questo telefono</h2>
-<p>Se su questo telefono hai già configurato Vuppienne, la TV prende la stessa configurazione Surfshark.</p>
+<p>Se su questo telefono hai già configurato Vuppienne, la TV prende la stessa configurazione Surfshark o Proton VPN.</p>
 <a class="b" href="${html(copy)}">Copia dal telefono</a>
 <h2>Oppure inseriscili a mano</h2>"""
             val options = Surfshark.servers.joinToString("") { "<option value=\"${html(it.host)}\">${html(it.label)}</option>" }
             val countries = Surfshark.countries().joinToString("") { (code, name) -> "<option value=\"${html(code)}\">${html(name)}</option>" }
-            val manual = if (options.isEmpty()) "" else """<h2>Chiave privata</h2>
+            val manual = if (options.isEmpty()) "" else """<h2>Surfshark con la chiave privata</h2>
 <p>Su Surfshark: VPN → Configurazione manuale → WireGuard → genera una coppia di chiavi. Incolla la chiave privata e scegli il server.</p>
 <form method="post"><input name="key" placeholder="Chiave privata" autocomplete="off"><select name="server"><option value="$FASTEST">⚡ Il più veloce</option>$options</select>
 <p>Col più veloce puoi escludere dei paesi (tieni premuto per sceglierne più di uno):</p><select name="exclude" multiple size="6">$countries</select><button>Invia</button></form>
 <h2>Oppure il file .conf</h2>"""
-            return phone + manual + """<p>Scegli il file <b>.conf</b> di Surfshark (WireGuard) oppure incollalo qui sotto.</p>
+            return phone + manual + """<p>Scegli il file <b>.conf</b> WireGuard di Surfshark o di Proton VPN (account.protonvpn.com → Download → Configurazioni WireGuard) oppure incollalo qui sotto.</p>
 <input type="file" accept=".conf,text/plain" onchange="this.files[0].text().then(t=>document.getElementById('c').value=t)">
 <form method="post"><textarea id="c" name="conf" rows="10" placeholder="[Interface]..."></textarea><button>Invia</button></form>"""
         }

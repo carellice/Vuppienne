@@ -149,7 +149,7 @@ public sealed partial class MainWindow : Window
         rendering = false;
 
         TailscaleSwitch.IsEnabled = Vpn.HasTailscale && !busy;
-        SurfsharkSwitch.IsEnabled = Vpn.HasWireGuard && Vpn.HasSurfsharkConf && !busy;
+        SurfsharkSwitch.IsEnabled = Vpn.HasWireGuard && Vpn.HasConf && !busy;
         Power.IsEnabled = !busy;
         Busy.IsActive = busy;
         // the ring turns while on, faster while working
@@ -166,13 +166,17 @@ public sealed partial class MainWindow : Window
         TailscaleGet.Visibility = Vpn.HasTailscale ? Visibility.Collapsed : Visibility.Visible;
         WireGuardGet.Visibility = Vpn.HasWireGuard ? Visibility.Collapsed : Visibility.Visible;
         TailscaleText.Text = !Vpn.HasTailscale ? "Non installato" : tailscale ? "Connesso alla tailnet" : "Spento";
-        SurfsharkText.Text = !Vpn.HasWireGuard ? "Serve WireGuard per Windows" : !Vpn.HasSurfsharkConf ? "Nessuna configurazione" : (surfshark ? (Vpn.Country() is string c ? $"Connesso da {c}" : "Traffico protetto") : "Spento") + (Vpn.FastestExclude != null ? " · ⚡ il più veloce" : "");
+        SurfsharkText.Text = !Vpn.HasWireGuard ? "Serve WireGuard per Windows" : !Vpn.HasConf ? "Nessuna configurazione" : (surfshark ? (Vpn.Country() is string c ? $"Connesso da {c}" : "Traffico protetto") : "Spento") + (!Vpn.Proton && Vpn.FastestExclude != null ? " · ⚡ il più veloce" : "");
+        VpnName.Text = Vpn.Name;
+        SwitchVpn.Content = $"Passa a {Vpn.Other}";
+        SwitchVpn.Visibility = Vpn.Other != null ? Visibility.Visible : Visibility.Collapsed;
+        SwitchVpn.IsEnabled = !busy;
 
         var (title, detail, top, bottom) = (tailscale, surfshark) switch
         {
-            (true, true) => ("Tutto acceso", "Tailscale e Surfshark attivi insieme", Indigo, Teal),
+            (true, true) => ("Tutto acceso", $"Tailscale e {Vpn.Name} attivi insieme", Indigo, Teal),
             (true, false) => ("Tailscale attivo", "Connesso alla tua tailnet", Indigo, Indigo2),
-            (false, true) => ("Surfshark attivo", "Il tuo traffico è protetto", Teal, Teal2),
+            (false, true) => ($"{Vpn.Name} attivo", "Il tuo traffico è protetto", Teal, Teal2),
             _ => ("Disconnesso", "Premi per accendere le VPN", Grey1, Grey2),
         };
         StatusTitle.Text = title;
@@ -206,7 +210,7 @@ public sealed partial class MainWindow : Window
         {
             var jobs = new List<Task>();
             if (wantTailscale is bool t && Vpn.HasTailscale) jobs.Add(Vpn.SetTailscale(t));
-            if (wantSurfshark is bool s && Vpn.HasWireGuard && (Vpn.HasSurfsharkConf || !s)) jobs.Add(Vpn.SetSurfshark(s));
+            if (wantSurfshark is bool s && Vpn.HasWireGuard && (Vpn.HasConf || !s)) jobs.Add(Vpn.SetSurfshark(s));
             await Task.WhenAll(jobs);
             await Task.Delay(1500); // the WireGuard service needs a moment to reach RUNNING
         }
@@ -337,7 +341,7 @@ public sealed partial class MainWindow : Window
     {
         var file = Native.OpenFile(hWnd, "Configurazione WireGuard (*.conf)\0*.conf\0");
         if (file is null) return;
-        try { Vpn.ImportSurfshark(file); }
+        try { Vpn.Import(file); }
         catch (Exception ex)
         {
             Error.Title = "Configurazione non valida";
@@ -345,6 +349,14 @@ public sealed partial class MainWindow : Window
             Error.IsOpen = true;
             return;
         }
+        if (surfshark) await Apply(null, true); else Render();
+    }
+
+    /// Back to the other saved config: Surfshark or Proton VPN.
+    async void SwitchVpn_Click(object sender, RoutedEventArgs e)
+    {
+        if (busy) return;
+        Vpn.UseProton(!Vpn.Proton);
         if (surfshark) await Apply(null, true); else Render();
     }
 }
