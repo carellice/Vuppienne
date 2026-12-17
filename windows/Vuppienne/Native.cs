@@ -74,7 +74,7 @@ sealed class Tray : IDisposable
         data = new Native.NOTIFYICONDATA
         {
             cbSize = Marshal.SizeOf<Native.NOTIFYICONDATA>(), hWnd = hWnd, uID = 1, uFlags = 1 | 2 | 4,
-            uCallbackMessage = Native.TrayMessage, hIcon = icon, hBalloonIcon = icon, szTip = "Vuppienne", szInfo = "", szInfoTitle = "",
+            uCallbackMessage = Native.TrayMessage, hIcon = icon, hBalloonIcon = icon, szTip = "D Net", szInfo = "", szInfoTitle = "",
         };
         Native.Shell_NotifyIcon(0, ref data);
         proc = WndProc;
@@ -106,7 +106,7 @@ sealed class Tray : IDisposable
     void ShowMenu(IntPtr hWnd)
     {
         var menu = Native.CreatePopupMenu();
-        Native.AppendMenu(menu, 0, 1, "Apri Vuppienne");
+        Native.AppendMenu(menu, 0, 1, "Apri D Net");
         Native.AppendMenu(menu, 0, 2, ToggleLabel);
         Native.AppendMenu(menu, 0x800, 0, null); // separator
         Native.AppendMenu(menu, 0, 3, "Esci");

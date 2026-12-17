@@ -58,7 +58,7 @@ class ConfReceiver(private val onConf: (String, String?) -> Unit) {
                 if (conf == null) "200 OK" to PAGE.replace("{{body}}", "<p>Manca qualcosa: incolla la chiave e scegli il server, oppure il file .conf.</p>" + form(url.orEmpty()))
                 else {
                     onConf(conf.first, conf.second)
-                    "200 OK" to PAGE.replace("{{body}}", "<p>Inviato. Controlla lo schermo di Vuppienne.</p>")
+                    "200 OK" to PAGE.replace("{{body}}", "<p>Inviato. Controlla lo schermo di D Net.</p>")
                 }
             }
             else -> "200 OK" to PAGE.replace("{{body}}", form(url.orEmpty()))
@@ -96,7 +96,7 @@ class ConfReceiver(private val onConf: (String, String?) -> Unit) {
             // Chrome opens Vuppienne on the phone, which asks before sending its Surfshark setup back to this page
             val copy = "intent://send?to=${java.net.URLEncoder.encode(url, "UTF-8")}#Intent;scheme=vuppienne;package=dev.vuppienne;end"
             val phone = """<h2>Usa i dati di questo telefono</h2>
-<p>Se su questo telefono hai già configurato Vuppienne, la TV prende la stessa configurazione Surfshark o Proton VPN.</p>
+<p>Se su questo telefono hai già configurato D Net, la TV prende la stessa configurazione Surfshark o Proton VPN.</p>
 <a class="b" href="${html(copy)}">Copia dal telefono</a>
 <h2>Oppure inseriscili a mano</h2>"""
             val options = Surfshark.servers.joinToString("") { "<option value=\"${html(it.host)}\">${html(it.label)}</option>" }
@@ -113,11 +113,11 @@ class ConfReceiver(private val onConf: (String, String?) -> Unit) {
 
         const val FASTEST = "fastest"
 
-        private const val PAGE = """<!doctype html><html lang="it"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vuppienne</title>
+        private const val PAGE = """<!doctype html><html lang="it"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>D Net</title>
 <style>body{font-family:system-ui,sans-serif;background:#0b1020;color:#fff;max-width:560px;margin:auto;padding:24px}
 h2{font-size:18px;margin-top:28px}input,select{width:100%;box-sizing:border-box;margin:8px 0;padding:12px;background:#161c2e;color:#fff;border:1px solid #2a3350;border-radius:12px;font-size:16px}
 textarea{width:100%;box-sizing:border-box;margin:12px 0;background:#161c2e;color:#fff;border:1px solid #2a3350;border-radius:12px;padding:10px;font-family:monospace}
 button,a.b{display:block;text-align:center;text-decoration:none;box-sizing:border-box;width:100%;padding:14px;border:0;border-radius:14px;background:linear-gradient(135deg,#4a5cf7,#16c4b4);color:#fff;font-size:17px}</style>
-</head><body><h1>Vuppienne</h1>{{body}}</body></html>"""
+</head><body><h1>D Net</h1>{{body}}</body></html>"""
     }
 }

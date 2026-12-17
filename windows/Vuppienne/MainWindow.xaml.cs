@@ -196,7 +196,7 @@ public sealed partial class MainWindow : Window
             Paint.Begin();
             Ring.Opacity = on ? 0.95 : 0.3;
             if (on) Pulse.Begin(); else { Pulse.Stop(); Halo.Opacity = 0; }
-            tray.Update($"Vuppienne: {title}", lastTitle is null ? null : detail);
+            tray.Update($"D Net: {title}", lastTitle is null ? null : detail);
             lastTitle = title;
         }
     }

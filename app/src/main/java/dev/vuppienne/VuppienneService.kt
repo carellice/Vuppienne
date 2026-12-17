@@ -111,7 +111,7 @@ class VuppienneService : VpnService(), libtailscale.IPNService {
 
     override fun newBuilder(): libtailscale.VPNServiceBuilder {
         val b = Builder()
-            .setSession("Vuppienne")
+            .setSession("D Net")
             .setConfigureIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .allowFamily(OsConstants.AF_INET)
             .allowFamily(OsConstants.AF_INET6)

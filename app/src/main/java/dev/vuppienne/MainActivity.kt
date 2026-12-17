@@ -201,7 +201,7 @@ class MainActivity : ComponentActivity() {
         val to = data.getQueryParameter("to")?.let(Uri::parse)
         val host = to?.host?.takeIf { to.scheme == "http" && Regex("""\d+\.\d+\.\d+\.\d+""").matches(it) }
         sendTo = if (host != null && java.net.InetAddress.getByName(host).isSiteLocalAddress) data.getQueryParameter("to") else null
-        if (sendTo == null) message = "Codice non valido: deve venire da Vuppienne sulla TV, nella stessa rete"
+        if (sendTo == null) message = "Codice non valido: deve venire da D Net sulla TV, nella stessa rete"
     }
 
     /** Reads the saved internet VPN again, after a change. */
@@ -231,7 +231,7 @@ class MainActivity : ComponentActivity() {
     private fun installUpdate(release: Updater.Release) = work {
         message = "Scarico la versione ${release.version}…"
         val apk = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Updater.download(this@MainActivity, release) }
-        message = if (Updater.install(this, apk)) null else "Consenti a Vuppienne di installare app, poi premi di nuovo Aggiorna"
+        message = if (Updater.install(this, apk)) null else "Consenti a D Net di installare app, poi premi di nuovo Aggiorna"
     }
 
     private fun checkUpdate() = work {
@@ -324,9 +324,9 @@ class MainActivity : ComponentActivity() {
                 .inputStream.bufferedReader().use { it.readText() }
         }
         val s = Vpn.state.value
-        val head = "Vuppienne ${packageManager.getPackageInfo(packageName, 0).versionName} · Android ${Build.VERSION.RELEASE}\n" +
+        val head = "D Net ${packageManager.getPackageInfo(packageName, 0).versionName} · Android ${Build.VERSION.RELEASE}\n" +
             "Tailscale: ${s.tailscale} · $vpnName: ${s.surfshark}\n\n$report\n"
-        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, head + log.takeLast(200_000)), "Diagnostica Vuppienne"))
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, head + log.takeLast(200_000)), "Diagnostica D Net"))
     }
 
     // ───────────────────────────── Screen ─────────────────────────────
@@ -393,7 +393,7 @@ class MainActivity : ComponentActivity() {
                 Sheet(showLogin, "Accedi a Tailscale", Icons.Rounded.Hub, Indigo, Violet, onClose = { showLogin = false }) { LoginContent(s) }
                 Sheet(importing, "VPN per internet", Icons.Rounded.Shield, Aqua, Sky, onClose = { importing = false }) { ImportContent() }
                 Sheet(sendTo != null, "Copia sulla TV", Icons.Rounded.Tv, Aqua, Sky, onClose = { sendTo = null }) { sendShown.value?.let { SendContent(it) } }
-                Sheet(showMore, "Vuppienne", Icons.Rounded.PowerSettingsNew, top, bottom, onClose = { showMore = false }) { MoreContent() }
+                Sheet(showMore, "D Net", Icons.Rounded.PowerSettingsNew, top, bottom, onClose = { showMore = false }) { MoreContent() }
                 Toast(Modifier.align(Alignment.BottomCenter))
             }
         }
@@ -424,7 +424,7 @@ class MainActivity : ComponentActivity() {
                 Icon(Icons.Rounded.PowerSettingsNew, null, Modifier.size(16.dp), tint = Color.White)
             }
             Spacer(Modifier.width(10.dp))
-            Text("Vuppienne", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = (-0.3).sp)
+            Text("D Net", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = (-0.3).sp)
             Spacer(Modifier.weight(1f))
             StatusPill(s.anyOn)
             Spacer(Modifier.width(10.dp))
@@ -878,7 +878,7 @@ class MainActivity : ComponentActivity() {
             } else {
                 AnimatedContent(fastest, label = "mode") { f ->
                     Text(
-                        if (f) "A ogni accensione Vuppienne sceglie il server che risponde prima. Tocca i paesi da escludere."
+                        if (f) "A ogni accensione D Net sceglie il server che risponde prima. Tocca i paesi da escludere."
                         else "Scegli un server fisso. La chiave resta anche se cambi paese.",
                         color = Dim, fontSize = 13.sp, lineHeight = 18.sp,
                     )
@@ -953,7 +953,7 @@ class MainActivity : ComponentActivity() {
             ActionRow(Icons.Rounded.QrCode2, "Dal telefono", if (fromPhone) "Inquadra il codice, sulla stessa rete Wi-Fi" else "Mostra il codice da inquadrare") { fromPhone = !fromPhone }
             AnimatedVisibility(fromPhone, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Hint("Copia la configurazione di Vuppienne del telefono, oppure inserisci la chiave o invia il file da lì.")
+                    Hint("Copia la configurazione di D Net del telefono, oppure inserisci la chiave o invia il file da lì.")
                     Qr(url)
                     Text(url, color = Faint, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }

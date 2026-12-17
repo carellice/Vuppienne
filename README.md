@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="art/icon.png" width="128" alt="Vuppienne">
+  <img src="art/icon.png" width="128" alt="D Net">
 </p>
 
-<h1 align="center">Vuppienne</h1>
+<h1 align="center">D Net</h1>
 
 <p align="center">
   Tailscale e Surfshark (o Proton VPN) <b>accesi insieme</b>, in un'unica app.<br>
@@ -20,7 +20,7 @@
 
 ## Come funziona
 
-**Android e Android TV.** Android tiene accesa una sola VPN alla volta, quindi Vuppienne le mette nella stessa:
+**Android e Android TV.** Android tiene accesa una sola VPN alla volta, quindi D Net le mette nella stessa:
 dentro l'app girano il motore di Tailscale (lo stesso del client ufficiale, open source) e un tunnel WireGuard verso Surfshark.
 
 - il traffico verso la tailnet (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`, le subnet route) va a **Tailscale**;
@@ -32,23 +32,23 @@ La notifica mostra lo stato e ha il tasto **Spegni**.
 
 Su Android il telefono diventa un nuovo dispositivo della tua tailnet: l'app Tailscale ufficiale non serve più (tienila spenta).
 
-**Windows.** Vuppienne comanda l'app Tailscale ufficiale (`tailscale up` / `down`) e un tunnel di WireGuard per Windows con la configurazione Surfshark (chiave privata + server, oppure file `.conf`). Su Windows le due VPN possono stare accese insieme anche separate. Per Surfshark premi **Chiave e server**: incolla la chiave e accendi **⚡ Il più veloce** (puoi escludere uno o più paesi, con la ricerca), oppure scegli un server fisso.
+**Windows.** D Net comanda l'app Tailscale ufficiale (`tailscale up` / `down`) e un tunnel di WireGuard per Windows con la configurazione Surfshark (chiave privata + server, oppure file `.conf`). Su Windows le due VPN possono stare accese insieme anche separate. Per Surfshark premi **Chiave e server**: incolla la chiave e accendi **⚡ Il più veloce** (puoi escludere uno o più paesi, con la ricerca), oppure scegli un server fisso.
 
-In **Impostazioni e informazioni** **Avvia con Windows** fa partire Vuppienne all'accesso, senza la richiesta dei permessi; con **Nascosto nell'area di notifica** parte solo con l'icona vicino all'orologio, senza aprire la finestra.
+In **Impostazioni e informazioni** **Avvia con Windows** fa partire D Net all'accesso, senza la richiesta dei permessi; con **Nascosto nell'area di notifica** parte solo con l'icona vicino all'orologio, senza aprire la finestra.
 
 ## Primo avvio
 
 1. **Tailscale:** tocca la scheda Tailscale (o **Accedi**) e accedi. Sul telefono si apre il browser; sulla TV compare un codice QR da inquadrare con il telefono.
-2. **Surfshark:** sul sito Surfshark apri **VPN → Configurazione manuale → WireGuard** e genera una coppia di chiavi. Poi in Vuppienne tocca la scheda Surfshark (o **Configura**) e scegli come:
+2. **Surfshark:** sul sito Surfshark apri **VPN → Configurazione manuale → WireGuard** e genera una coppia di chiavi. Poi in D Net tocca la scheda Surfshark (o **Configura**) e scegli come:
    - **con la chiave:** incolla la chiave privata e scegli il server dall'elenco (l'elenco arriva da Surfshark, cerchi per paese o città);
-     oppure scegli **⚡ Il più veloce** in alto: a ogni accensione Vuppienne prende il server che risponde prima (saltando quelli troppo carichi), e puoi escludere uno o più paesi;
+     oppure scegli **⚡ Il più veloce** in alto: a ogni accensione D Net prende il server che risponde prima (saltando quelli troppo carichi), e puoi escludere uno o più paesi;
    - **con il file:** scarica dal sito il file `.conf` del server e sceglilo;
    - **dal telefono** (comodo sulla TV): apri **Dal telefono**, inquadra il codice QR con il telefono, sulla stessa rete Wi-Fi, e dalla pagina che si apre incolla la chiave e scegli il server, oppure invia il file.
-   - **copia dal telefono** (sulla TV): se Vuppienne è già configurato sul telefono, inquadra il codice QR e nella pagina tocca **Copia dal telefono**: Vuppienne sul telefono chiede conferma e manda alla TV la stessa configurazione Surfshark. Tailscale invece si attiva sulla TV con il suo accesso.
+   - **copia dal telefono** (sulla TV): se D Net è già configurato sul telefono, inquadra il codice QR e nella pagina tocca **Copia dal telefono**: D Net sul telefono chiede conferma e manda alla TV la stessa configurazione Surfshark. Tailscale invece si attiva sulla TV con il suo accesso.
 
    Per cambiare paese basta toccare **Cambia server** e scegliere un altro server: la chiave resta.
 
-   **Proton VPN** al posto di Surfshark: su [account.protonvpn.com](https://account.protonvpn.com) apri **Download → Configurazioni WireGuard**, scegli il server e scarica il file `.conf`; in Vuppienne apri la scheda **Proton VPN** e scegli il file (o invialo **dal telefono**). Proton non ha un elenco pubblico dei server, quindi per cambiare paese importi un altro file. Surfshark e Proton restano salvati entrambi: **Usa Proton VPN** / **Passa a…** (su Windows) cambia quello in uso. Su Windows importa il file con **.conf**.
+   **Proton VPN** al posto di Surfshark: su [account.protonvpn.com](https://account.protonvpn.com) apri **Download → Configurazioni WireGuard**, scegli il server e scarica il file `.conf`; in D Net apri la scheda **Proton VPN** e scegli il file (o invialo **dal telefono**). Proton non ha un elenco pubblico dei server, quindi per cambiare paese importi un altro file. Surfshark e Proton restano salvati entrambi: **Usa Proton VPN** / **Passa a…** (su Windows) cambia quello in uso. Su Windows importa il file con **.conf**.
 3. Premi il pulsante grande.
 
 ### DNS
@@ -65,9 +65,9 @@ Scarica dall'[ultima release](../../releases/latest):
 
 ## Aggiornare
 
-Su Android e Android TV Vuppienne controlla da solo l'ultima release: quando ce n'è una nuova compare **Aggiorna alla versione …**, oppure tocca **⋯ → Cerca aggiornamenti**. La prima volta Android chiede di consentire a Vuppienne di installare app.
+Su Android e Android TV D Net controlla da solo l'ultima release: quando ce n'è una nuova compare **Aggiorna alla versione …**, oppure tocca **⋯ → Cerca aggiornamenti**. La prima volta Android chiede di consentire a D Net di installare app.
 
-Su Windows è lo stesso: all'avvio Vuppienne controlla l'ultima release e mostra **Aggiornamento disponibile → Aggiorna**, oppure premi **Cerca aggiornamenti** in **Impostazioni e informazioni**. Vuppienne scarica il nuovo `Vuppienne-Windows.zip`, si chiude, sostituisce i file e si riapre da solo; le VPN restano come sono.
+Su Windows è lo stesso: all'avvio D Net controlla l'ultima release e mostra **Aggiornamento disponibile → Aggiorna**, oppure premi **Cerca aggiornamenti** in **Impostazioni e informazioni**. D Net scarica il nuovo `Vuppienne-Windows.zip`, si chiude, sostituisce i file e si riapre da solo; le VPN restano come sono.
 
 ## Compilare
 
@@ -86,4 +86,4 @@ Windows: `dotnet publish windows/Vuppienne -c Release -o out`
 ## Licenze
 
 La cartella `go/libtailscale` e parte del codice Android vengono dal [client Android di Tailscale](https://github.com/tailscale/tailscale-android), licenza BSD-3-Clause (vedi `go/LICENSE-tailscale`).
-Vuppienne non è un prodotto di Tailscale Inc., di Surfshark né di Proton.
+D Net non è un prodotto di Tailscale Inc., di Surfshark né di Proton.

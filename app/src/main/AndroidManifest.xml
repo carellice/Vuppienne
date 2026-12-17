@@ -27,7 +27,7 @@
 
     <application
         android:name=".App"
-        android:label="Vuppienne"
+        android:label="D Net"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:banner="@drawable/tv_banner"
