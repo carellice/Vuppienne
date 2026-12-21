@@ -11,8 +11,8 @@ android {
         applicationId = "dev.vuppienne"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.15.2"
+        versionCode = 19
+        versionName = "0.16.0"
     }
     buildTypes {
         release {
