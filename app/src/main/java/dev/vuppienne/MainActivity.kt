@@ -17,9 +17,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -50,14 +49,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -86,6 +83,7 @@ import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Summarize
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -93,7 +91,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -105,22 +102,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -129,26 +139,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
-import kotlin.math.cos
-import kotlin.math.pow
+import kotlin.math.PI
 import kotlin.math.sin
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-// Palette: a deep night sky lit by the colour of each VPN
-private val Void = Color(0xFF05070F)
-private val Panel = Color(0xFF0E1324)
-private val Glass = Color.White.copy(alpha = 0.05f)
-private val Line = Color.White.copy(alpha = 0.09f)
-private val Dim = Color.White.copy(alpha = 0.62f)
-private val Faint = Color.White.copy(alpha = 0.40f)
-private val Indigo = Color(0xFF5B6CFF)
-private val Violet = Color(0xFFA46BFF)
-private val Aqua = Color(0xFF1FE5C9)
-private val Sky = Color(0xFF1C9BFF)
-private val Slate = Color(0xFF3B4459)
-private val SlateDeep = Color(0xFF232A3B)
 
 class MainActivity : ComponentActivity() {
     private var busy by mutableStateOf(false)
@@ -176,14 +171,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // always dark: light icons on the night background
+        // always dark: light icons on the near-black background
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         loadConf()
         if (Build.VERSION.SDK_INT >= 33 && !isTv) {
             registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
                 .launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        setContent { MaterialTheme(colorScheme = darkColorScheme(background = Void, surface = Void, primary = Aqua)) { Screen() } }
+        setContent { DueffeTheme { Screen() } }
         openLink(intent)
         lifecycleScope.launch { update = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Updater.check(version) } }.getOrNull() }
     }
@@ -334,13 +329,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Screen() {
         val s by Vpn.state.collectAsState()
-        val top by animateColorAsState(
-            when { s.tailscaleOn -> Indigo; s.surfshark -> Aqua; else -> Slate }, tween(700), label = "top",
-        )
-        val bottom by animateColorAsState(
-            when { s.tailscaleOn && s.surfshark -> Aqua; s.tailscaleOn -> Violet; s.surfshark -> Sky; else -> SlateDeep }, tween(700), label = "bottom",
-        )
-        val on by animateFloatAsState(if (s.anyOn) 1f else 0f, tween(900), label = "on")
+        val on = animateFloatAsState(if (s.anyOn) 1f else 0f, tween(900), label = "on")
         LaunchedEffect(message) { if (message != null) { delay(4000); message = null } }
         LaunchedEffect(s.tailscale) { if (s.loggedIn && showLogin) { showLogin = false; message = "Accesso a Tailscale riuscito" } }
         // the sheet keeps its address while it slides away
@@ -348,27 +337,29 @@ class MainActivity : ComponentActivity() {
         if (sendTo != null) sendShown.value = sendTo
         val sheetOpen = showLogin || importing || sendTo != null || showMore
 
-        Surface(Modifier.fillMaxSize(), color = Void) {
+        Surface(Modifier.fillMaxSize(), color = DF.Bg) {
             Box(Modifier.fillMaxSize()) {
-                Aurora(top, bottom, on)
+                Aurora { on.value }
                 // on TV the remote must not wander behind an open sheet
                 if (!(isTv && sheetOpen)) BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                     val wide = maxWidth > 720.dp
                     if (wide) {
-                        Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 24.dp)) {
+                        Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 16.dp)) {
                             TopBar(s)
                             Row(
                                 Modifier.fillMaxSize(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(48.dp),
                             ) {
-                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Hero(s, top, bottom, on, size = 210.dp)
-                                }
-                                Column(Modifier.weight(1.1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                    Tiles(s)
-                                    Routes(s)
+                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { Hero(s, 240.dp) }
+                                // the padding leaves room for the focused card, which grows
+                                Column(
+                                    Modifier.weight(1.1f).verticalScroll(rememberScrollState()).padding(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
                                     UpdateBanner()
+                                    Vpns(s)
+                                    Routes(s)
                                 }
                             }
                         }
@@ -376,260 +367,281 @@ class MainActivity : ComponentActivity() {
                         Column(
                             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             TopBar(s)
-                            Spacer(Modifier.height(20.dp))
-                            Hero(s, top, bottom, on, size = 200.dp)
-                            Spacer(Modifier.height(28.dp))
-                            Tiles(s)
-                            Spacer(Modifier.height(12.dp))
-                            Routes(s)
-                            Spacer(Modifier.height(12.dp))
+                            Hero(s, 236.dp)
+                            Spacer(Modifier.height(4.dp))
                             UpdateBanner()
-                            Spacer(Modifier.height(8.dp))
+                            Vpns(s)
+                            Routes(s)
                         }
                     }
                 }
-                Sheet(showLogin, "Accedi a Tailscale", Icons.Rounded.Hub, Indigo, Violet, onClose = { showLogin = false }) { LoginContent(s) }
-                Sheet(importing, "VPN per internet", Icons.Rounded.Shield, Aqua, Sky, onClose = { importing = false }) { ImportContent() }
-                Sheet(sendTo != null, "Copia sulla TV", Icons.Rounded.Tv, Aqua, Sky, onClose = { sendTo = null }) { sendShown.value?.let { SendContent(it) } }
-                Sheet(showMore, "D Net", Icons.Rounded.PowerSettingsNew, top, bottom, onClose = { showMore = false }) { MoreContent() }
+                Sheet(showLogin, "Accedi a Tailscale", Icons.Rounded.Hub, onClose = { showLogin = false }) { LoginContent(s) }
+                Sheet(importing, "VPN per internet", Icons.Rounded.Shield, onClose = { importing = false }) { ImportContent() }
+                Sheet(sendTo != null, "Copia sulla TV", Icons.Rounded.Tv, onClose = { sendTo = null }) { sendShown.value?.let { SendContent(it) } }
+                Sheet(showMore, "Info e strumenti", Icons.Rounded.Tune, onClose = { showMore = false }) { MoreContent() }
                 Toast(Modifier.align(Alignment.BottomCenter))
             }
         }
     }
 
-    /** Two slow coloured lights drifting behind everything; they wake up when a VPN is on. */
-    @Composable
-    private fun Aurora(top: Color, bottom: Color, on: Float) {
-        val t by rememberInfiniteTransition(label = "aurora")
-            .animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(24_000, easing = LinearEasing)), label = "t")
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val strength = 0.22f + 0.30f * on
-            val a = Offset(w * (0.25f + 0.12f * cos(t)), h * (0.18f + 0.06f * sin(t * 2)))
-            val b = Offset(w * (0.80f + 0.10f * sin(t)), h * (0.42f + 0.08f * cos(t)))
-            drawCircle(Brush.radialGradient(listOf(top.copy(alpha = strength), Color.Transparent), a, w * 0.85f), w * 0.85f, a)
-            drawCircle(Brush.radialGradient(listOf(bottom.copy(alpha = strength * 0.8f), Color.Transparent), b, w * 0.75f), w * 0.75f, b)
-            // fade to the night at the bottom, where the tiles sit
-            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Void.copy(alpha = 0.85f)), startY = h * 0.45f, endY = h))
-        }
-    }
-
     @Composable
     private fun TopBar(s: Vpn.State) {
-        Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(Brush.linearGradient(listOf(Indigo, Aqua))), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.PowerSettingsNew, null, Modifier.size(16.dp), tint = Color.White)
-            }
-            Spacer(Modifier.width(10.dp))
-            Text("D Net", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = (-0.3).sp)
+        Row(Modifier.fillMaxWidth().height(52.dp).reveal(0), verticalAlignment = Alignment.CenterVertically) {
+            val shape = RoundedCornerShape(10.dp)
+            Image(painterResource(R.drawable.ic_launcher_art), null, Modifier.size(38.dp).clip(shape).border(1.dp, DF.Line, shape))
+            Spacer(Modifier.width(12.dp))
+            Text("D Net", style = MaterialTheme.typography.titleLarge, color = DF.Text)
             Spacer(Modifier.weight(1f))
             StatusPill(s.anyOn)
             Spacer(Modifier.width(10.dp))
-            Focusable(CircleShape, Glass, Line, onClick = { showMore = true }) {
-                Icon(Icons.Rounded.MoreHoriz, "Altro", Modifier.padding(9.dp).size(22.dp), tint = Color.White)
-            }
+            RoundButton(Icons.Rounded.MoreHoriz, "Altro") { showMore = true }
         }
     }
 
     @Composable
     private fun StatusPill(on: Boolean) {
-        val dot by animateColorAsState(if (on) Aqua else Color(0xFFFF6B7A), label = "dot")
-        val pulse by rememberInfiniteTransition(label = "pill")
-            .animateFloat(0.35f, 1f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "pulse")
+        val color by animateColorAsState(if (on) DF.Success else DF.Muted, tween(260), label = "pill")
         Row(
-            Modifier.clip(CircleShape).background(Glass).border(1.dp, Line, CircleShape).padding(horizontal = 12.dp, vertical = 7.dp),
+            Modifier.clip(CircleShape).background(color.copy(alpha = 0.14f)).border(1.dp, color.copy(alpha = 0.32f), CircleShape)
+                .padding(horizontal = 11.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(7.dp).graphicsLayer { alpha = if (on) pulse else 1f }.clip(CircleShape).background(dot))
-            Spacer(Modifier.width(8.dp))
-            AnimatedContent(if (on) "PROTETTO" else "SPENTO", label = "pill") {
-                Text(it, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp, color = Color.White.copy(alpha = 0.85f))
+            Box(Modifier.size(6.dp).clip(CircleShape).background(color))
+            Spacer(Modifier.width(7.dp))
+            AnimatedContent(if (on) "Protetto" else "Spento", label = "pill") {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = color)
             }
         }
     }
 
     @Composable
-    private fun Hero(s: Vpn.State, top: Color, bottom: Color, on: Float, size: Dp) {
+    private fun Hero(s: Vpn.State, size: Dp) {
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { if (isTv) runCatching { focus.requestFocus() } }
-        Orb(s.anyOn, on, busy, top, bottom, size, Modifier.focusRequester(focus), ::power)
-        Spacer(Modifier.height(18.dp))
+        Power(s, size, Modifier.reveal(1).focusRequester(focus))
         AnimatedContent(
-            targetState = Vpn.statusText(s),
+            targetState = Vpn.statusText(s) to s.anyOn,
             transitionSpec = {
-                (fadeIn(tween(350, 120)) + slideInVertically(spring(dampingRatio = 0.8f)) { it / 2 }) togetherWith
+                (fadeIn(tween(350, 120)) + slideInVertically(tween(520, easing = Motion.Letter)) { it / 2 }) togetherWith
                     (fadeOut(tween(180)) + slideOutVertically { -it / 3 })
             },
+            modifier = Modifier.reveal(2),
             label = "status",
-        ) { (title, detail) ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(title, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = (-0.6).sp)
-                Spacer(Modifier.height(4.dp))
-                Text(detail, fontSize = 15.sp, color = Dim, textAlign = TextAlign.Center)
+        ) { (status, lit) ->
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Headline(status.first, lit)
+                Spacer(Modifier.height(8.dp))
+                Text(status.second, style = MaterialTheme.typography.bodyMedium, color = DF.Muted, textAlign = TextAlign.Center)
             }
+        }
+    }
+
+    /** The status in large type; when on, its last word is gold and gets a hand-drawn underline. */
+    @Composable
+    private fun Headline(text: String, lit: Boolean) {
+        val line = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { delay(350); line.animateTo(1f, tween(700, easing = Motion.Reveal)) }
+        val style = MaterialTheme.typography.displaySmall
+        if (!lit) return Text(text, style = style, color = DF.Text)
+        Row {
+            Text(text.substringBeforeLast(' ') + " ", style = style, color = DF.Text)
+            Text(
+                text.substringAfterLast(' '), style = style, color = DF.Primary,
+                modifier = Modifier.drawBehind {
+                    val y = size.height + 1.dp.toPx()
+                    val path = Path().apply {
+                        moveTo(0f, y)
+                        for (i in 1..(24 * line.value).toInt()) {
+                            val f = i / 24f
+                            lineTo(size.width * f, y + sin(f * PI.toFloat() * 2.2f) * 2.5.dp.toPx() - f * 3.dp.toPx())
+                        }
+                    }
+                    if (line.value > 0f) drawPath(path, DF.PrimaryStrong, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+                },
+            )
         }
     }
 
     /**
-     * The power button: a glass disc inside a ring of 72 ticks. When on, a comet of light sweeps the ring;
-     * while working it spins fast, in any state.
+     * The power button: a disc that turns to gold, inside one ring for each VPN (outer Tailscale, inner internet).
+     * A ring draws itself when its VPN turns on; while working an arc of light runs around both.
      */
     @Composable
-    private fun Orb(isOn: Boolean, on: Float, busy: Boolean, top: Color, bottom: Color, size: Dp, modifier: Modifier, onClick: () -> Unit) {
-        val infinite = rememberInfiniteTransition(label = "orb")
-        val slow by infinite.animateFloat(0f, 360f, infiniteRepeatable(tween(5200, easing = LinearEasing)), label = "slow")
+    private fun Power(s: Vpn.State, size: Dp, modifier: Modifier) {
+        val infinite = rememberInfiniteTransition(label = "power")
+        val slow by infinite.animateFloat(0f, 360f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "slow")
         val fast by infinite.animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "fast")
-        val breathe by infinite.animateFloat(0.85f, 1f, infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathe")
+        val on by animateFloatAsState(if (s.anyOn) 1f else 0f, tween(620, easing = Motion.Reveal), label = "on")
+        val outer by animateFloatAsState(if (s.tailscaleOn) 1f else 0f, tween(900, easing = Motion.Reveal), label = "outer")
+        val inner by animateFloatAsState(if (s.surfshark) 1f else 0f, tween(900, easing = Motion.Reveal), label = "inner")
         val working by animateFloatAsState(if (busy) 1f else 0f, tween(400), label = "busy")
         val source = remember { MutableInteractionSource() }
         val pressed by source.collectIsPressedAsState()
         val focused by source.collectIsFocusedAsState()
-        val scale by animateFloatAsState(if (pressed) 0.92f else if (focused) 1.05f else 1f, spring(dampingRatio = 0.42f, stiffness = 380f), label = "press")
-        val spin = if (busy) fast else slow
-        val lit = maxOf(on, working)
+        val scale by animateFloatAsState(if (pressed) 0.92f else if (focused) 1.04f else 1f, spring(dampingRatio = 0.42f, stiffness = 380f), label = "press")
 
         Box(
-            modifier.size(size * 1.3f).scale(scale)
-                .clickable(interactionSource = source, indication = null, enabled = !busy, onClick = onClick),
+            modifier.size(size).scale(scale).clip(CircleShape)
+                .clickable(interactionSource = source, indication = null, enabled = !busy, role = Role.Button, onClick = ::power),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(Modifier.fillMaxSize()) {
-                val c = center
                 val r = this.size.minDimension / 2
-                // halo
-                drawCircle(Brush.radialGradient(listOf(top.copy(alpha = 0.55f * on * breathe), bottom.copy(alpha = 0.18f * on), Color.Transparent), c, r), r, c)
-                // tick ring with a sweeping comet
-                val outer = r * 0.86f
-                val inner = r * 0.78f
-                for (i in 0 until 72) {
-                    val angle = i * 5f
-                    val behind = ((spin - angle) % 360f + 360f) % 360f / 360f
-                    val glow = (1f - behind).pow(2.2f)
-                    val color = lerp(top, bottom, behind)
-                    val alpha = 0.10f + lit * 0.85f * glow
-                    val rad = Math.toRadians(angle.toDouble() - 90)
-                    val dx = cos(rad).toFloat()
-                    val dy = sin(rad).toFloat()
-                    val long = if (i % 6 == 0) 1f else 0.55f
-                    drawLine(
-                        if (lit > 0f) lerp(Color.White, color, lit).copy(alpha = alpha) else Color.White.copy(alpha = alpha),
-                        Offset(c.x + dx * inner * (1f + (1f - long) * 0.05f), c.y + dy * inner * (1f + (1f - long) * 0.05f)),
-                        Offset(c.x + dx * outer, c.y + dy * outer),
-                        strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round,
-                    )
+                drawCircle(Brush.radialGradient(listOf(DF.PrimaryStrong.copy(alpha = 0.10f + 0.28f * on), Color.Transparent), center, r), r)
+                ring(r * 0.93f, outer, slow)
+                ring(r * 0.80f, inner, -slow)
+                if (working > 0f) {
+                    arc(r * 0.93f, fast, 80f, SolidColor(DF.Secondary.copy(alpha = working)))
+                    arc(r * 0.80f, -fast, 80f, SolidColor(DF.Secondary.copy(alpha = working)))
                 }
-                // glass disc
-                val disc = r * 0.66f
-                drawCircle(Brush.linearGradient(listOf(lerp(Color(0xFF1C2236), top, on), lerp(Color(0xFF0B0F1C), bottom, on)), Offset(c.x - disc, c.y - disc), Offset(c.x + disc, c.y + disc)), disc, c)
-                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent), Offset(c.x - disc * 0.35f, c.y - disc * 0.45f), disc * 0.9f), disc, c)
-                drawCircle(Color.White.copy(alpha = 0.10f + 0.15f * on), disc, c, style = Stroke(1.dp.toPx()))
-                if (focused) drawCircle(Color.White, disc + 6.dp.toPx(), c, style = Stroke(3.dp.toPx()))
+                val disc = r * 0.65f
+                val from = Offset(center.x - disc, center.y - disc)
+                val to = Offset(center.x + disc, center.y + disc)
+                drawCircle(Brush.linearGradient(listOf(lerp(DF.SurfaceHigher, DF.Primary, on), lerp(DF.Surface, DF.PrimaryStrong, on)), from, to), disc)
+                drawCircle(lerp(DF.LineStrong, DF.Secondary, on), disc, style = Stroke(1.dp.toPx()))
+                if (focused) drawCircle(DF.Text, disc + 6.dp.toPx(), style = Stroke(3.dp.toPx()))
             }
             Icon(
-                Icons.Rounded.PowerSettingsNew, contentDescription = if (isOn) "Spegni" else "Accendi",
-                Modifier.size(size * 0.3f).graphicsLayer { alpha = 1f - 0.5f * working },
-                tint = lerp(Color.White.copy(alpha = 0.75f), Color.White, on),
+                Icons.Rounded.PowerSettingsNew, if (s.anyOn) "Spegni" else "Accendi",
+                Modifier.size(size * 0.24f).graphicsLayer { alpha = 1f - 0.5f * working },
+                tint = lerp(DF.Primary, DF.OnPrimary, on),
             )
         }
     }
 
-    @Composable
-    private fun Tiles(s: Vpn.State) {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Tile(
-                name = "Tailscale", lane = "Tailnet", icon = Icons.Rounded.Hub, a = Indigo, b = Violet,
-                on = s.tailscaleOn,
-                detail = when {
-                    !s.loggedIn -> "Non collegato"
-                    s.tailscaleOn -> listOfNotNull(s.device, s.ip).joinToString(" · ").ifEmpty { "Connessione…" }
-                    else -> "Spento" + (s.device?.let { " · $it" } ?: "")
-                },
-                onClick = ::toggleTailscale,
-                action = if (s.loggedIn) "Esci" else "Accedi",
-                onAction = { if (s.loggedIn) work { Vpn.logout() } else toggleTailscale() },
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-            Tile(
-                name = vpnName, lane = "Internet", icon = Icons.Rounded.Shield, a = Aqua, b = Sky,
-                on = s.surfshark,
-                detail = if (!hasConf) "Non configurato" else if (s.surfshark) country ?: "Traffico protetto" else "Spento" + (country?.let { " · $it" } ?: ""),
-                onClick = ::toggleSurfshark,
-                action = if (hasConf) "Cambia server" else "Configura",
-                onAction = { importing = true },
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
+    private fun DrawScope.ring(radius: Float, level: Float, angle: Float) {
+        drawCircle(DF.Line, radius, style = Stroke(2.dp.toPx()))
+        // the light turns inside the ring, the ring itself starts from the top
+        if (level > 0f) rotate(angle) {
+            arc(radius, -90f - angle, 360f * level, Brush.sweepGradient(listOf(DF.PrimaryStrong, DF.PrimaryStrong, DF.Secondary, DF.PrimaryStrong), center))
         }
     }
 
+    private fun DrawScope.arc(radius: Float, start: Float, sweep: Float, brush: Brush) = drawArc(
+        brush, start, sweep, false, Offset(center.x - radius, center.y - radius), Size(radius * 2, radius * 2),
+        style = Stroke(4.dp.toPx(), cap = StrokeCap.Round),
+    )
+
     @Composable
-    private fun Tile(
-        name: String, lane: String, icon: ImageVector, a: Color, b: Color, on: Boolean, detail: String,
+    private fun Vpns(s: Vpn.State) {
+        VpnCard(
+            name = "Tailscale", lane = "Tailnet", icon = Icons.Rounded.Hub, on = s.tailscaleOn,
+            detail = when {
+                !s.loggedIn -> "Non collegato"
+                s.tailscaleOn -> listOfNotNull(s.device, s.ip).joinToString(" · ").ifEmpty { "Connessione…" }
+                else -> "Spento" + (s.device?.let { " · $it" } ?: "")
+            },
+            onClick = ::toggleTailscale,
+            action = if (s.loggedIn) "Esci" else "Accedi",
+            onAction = { if (s.loggedIn) work { Vpn.logout() } else toggleTailscale() },
+            modifier = Modifier.reveal(3),
+        )
+        VpnCard(
+            name = vpnName, lane = "Internet", icon = Icons.Rounded.Shield, on = s.surfshark,
+            detail = if (!hasConf) "Non configurato" else if (s.surfshark) country ?: "Traffico protetto" else "Spento" + (country?.let { " · $it" } ?: ""),
+            onClick = ::toggleSurfshark,
+            action = if (hasConf) "Cambia server" else "Configura",
+            onAction = { importing = true },
+            modifier = Modifier.reveal(4),
+        )
+    }
+
+    @Composable
+    private fun VpnCard(
+        name: String, lane: String, icon: ImageVector, on: Boolean, detail: String,
         onClick: () -> Unit, action: String, onAction: () -> Unit, modifier: Modifier,
     ) {
-        val level by animateFloatAsState(if (on) 1f else 0f, tween(500), label = "tile")
-        val border = lerp(Line, a.copy(alpha = 0.55f), level)
-        Focusable(RoundedCornerShape(26.dp), Color.Transparent, border, modifier, onClick) {
-            Column(
-                Modifier.fillMaxSize()
-                    .background(Brush.verticalGradient(listOf(lerp(Glass, a.copy(alpha = 0.20f), level), Color.White.copy(alpha = 0.025f))))
-                    .padding(start = 16.dp, end = 16.dp, top = 16.dp),
-            ) {
+        val level by animateFloatAsState(if (on) 1f else 0f, tween(500), label = "card")
+        Focusable(
+            RoundedCornerShape(26.dp), DF.Card, lerp(DF.Line, DF.Primary.copy(alpha = 0.6f), level),
+            modifier.fillMaxWidth(), pressedScale = 0.97f, checked = on, onClick = onClick,
+        ) {
+            Column(Modifier.background(DF.Primary.copy(alpha = 0.06f * level)).padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
-                            .background(Brush.linearGradient(listOf(lerp(Color.White.copy(alpha = 0.08f), a, level), lerp(Color.White.copy(alpha = 0.04f), b, level)))),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(icon, null, Modifier.size(22.dp), tint = lerp(a, Color.White, level)) }
-                    Spacer(Modifier.weight(1f))
-                    Toggle(on, a, b)
-                }
-                Spacer(Modifier.height(16.dp))
-                Text(lane.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.6.sp, color = lerp(Faint, a, level))
-                Text(name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 19.sp)
-                Spacer(Modifier.height(2.dp))
-                Text(detail, color = Dim, fontSize = 13.sp, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
-                Spacer(Modifier.weight(1f).heightIn(min = 12.dp))
-                Focusable(CircleShape, Color.White.copy(alpha = 0.07f), Color.Transparent, onClick = onAction) {
-                    Text(action, Modifier.padding(horizontal = 12.dp, vertical = 7.dp), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    IconTile(icon, level)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(name, style = MaterialTheme.typography.titleLarge, color = DF.Text)
+                        Text(detail, style = MaterialTheme.typography.bodyMedium, color = DF.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Toggle(level)
                 }
                 Spacer(Modifier.height(14.dp))
-                FlowBar(level, a, b)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Pill(lane)
+                    Spacer(Modifier.weight(1f))
+                    Focusable(RoundedCornerShape(14.dp), SolidColor(DF.Surface), DF.LineStrong, onClick = onAction) {
+                        Text(action, Modifier.padding(horizontal = 14.dp, vertical = 11.dp), style = MaterialTheme.typography.labelLarge, color = DF.Text)
+                    }
+                }
             }
         }
     }
 
-    /** Light running along the bottom of a tile: traffic flowing through that VPN. */
+    /** Where the traffic goes right now: one lit lane per destination. */
     @Composable
-    private fun FlowBar(level: Float, a: Color, b: Color) {
+    private fun Routes(s: Vpn.State) {
+        val shape = RoundedCornerShape(26.dp)
+        Column(
+            Modifier.reveal(5).fillMaxWidth().clip(shape).background(DF.Card).border(1.dp, DF.Line, shape).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Percorso del traffico", style = MaterialTheme.typography.titleMedium, color = DF.Text)
+            Lane("Tailnet", if (s.tailscaleOn) "Tailscale" else "Spenta", s.tailscaleOn)
+            Lane("Internet", if (s.surfshark) vpnName else "Diretto", s.surfshark)
+            Lane("Rete di casa", "Diretta", false)
+        }
+    }
+
+    @Composable
+    private fun Lane(from: String, to: String, on: Boolean) {
+        val level by animateFloatAsState(if (on) 1f else 0f, tween(500), label = "lane")
         val x by rememberInfiniteTransition(label = "flow")
-            .animateFloat(-0.4f, 1.4f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "x")
-        Canvas(Modifier.fillMaxWidth().height(3.dp)) {
-            drawRect(Color.White.copy(alpha = 0.05f))
-            if (level > 0f) {
-                drawRect(Brush.horizontalGradient(listOf(a.copy(alpha = 0.35f * level), b.copy(alpha = 0.35f * level))))
-                val w = size.width
-                drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.9f * level), Color.Transparent), startX = (x - 0.25f) * w, endX = (x + 0.25f) * w))
+            .animateFloat(-0.3f, 1.3f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "x")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(from, Modifier.width(96.dp), style = MaterialTheme.typography.bodyMedium, color = DF.Text)
+            // light running along the lane: traffic flowing through that VPN
+            Canvas(Modifier.weight(1f).height(4.dp).clip(CircleShape)) {
+                drawRect(DF.SurfaceHigher)
+                if (level > 0f) {
+                    val w = size.width
+                    drawRect(DF.PrimaryStrong, size = Size(w * level, size.height), alpha = 0.55f)
+                    drawRect(
+                        Brush.horizontalGradient(listOf(Color.Transparent, DF.Secondary, Color.Transparent), startX = (x - 0.25f) * w, endX = (x + 0.25f) * w),
+                        size = Size(w * level, size.height),
+                    )
+                }
+            }
+            AnimatedContent(to, Modifier.width(88.dp), label = "to") {
+                Text(it, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelLarge, color = lerp(DF.Muted, DF.Primary, level), textAlign = TextAlign.End)
             }
         }
     }
 
+    /** A gold band with a reflection running across it. */
     @Composable
     private fun UpdateBanner() {
         AnimatedVisibility(update != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             val u = update ?: return@AnimatedVisibility
-            Focusable(RoundedCornerShape(20.dp), Color.Transparent, Aqua.copy(alpha = 0.5f), Modifier.fillMaxWidth(), onClick = { installUpdate(u) }) {
+            val x by rememberInfiniteTransition(label = "banner")
+                .animateFloat(-0.5f, 2.5f, infiniteRepeatable(tween(3600, easing = LinearEasing)), label = "x")
+            Focusable(RoundedCornerShape(22.dp), DF.Gold, Color.Transparent, Modifier.fillMaxWidth(), pressedScale = 0.97f, onClick = { installUpdate(u) }) {
                 Row(
-                    Modifier.background(Brush.horizontalGradient(listOf(Aqua.copy(alpha = 0.18f), Indigo.copy(alpha = 0.18f)))).padding(16.dp),
+                    Modifier.fillMaxWidth().drawBehind {
+                        val c = size.width * x
+                        drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.45f), Color.Transparent), Offset(c - 160f, 0f), Offset(c + 160f, size.height)))
+                    }.padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Rounded.Downloading, null, tint = Aqua)
+                    Icon(Icons.Rounded.Downloading, null, tint = DF.OnPrimary)
                     Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Nuova versione ${u.version}", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text("Tocca per aggiornare", color = Dim, fontSize = 12.sp)
+                    Column {
+                        Text("Nuova versione ${u.version}", style = MaterialTheme.typography.titleMedium, color = DF.OnPrimary)
+                        Text("Tocca per aggiornare", style = MaterialTheme.typography.bodySmall, color = DF.OnPrimary)
                     }
                 }
             }
@@ -643,67 +655,95 @@ class MainActivity : ComponentActivity() {
         AnimatedVisibility(
             visible = message != null,
             modifier = modifier.safeDrawingPadding().padding(20.dp),
-            enter = fadeIn() + slideInVertically(spring(dampingRatio = 0.7f)) { it } + scaleIn(initialScale = 0.9f),
+            enter = fadeIn() + slideInVertically(spring(dampingRatio = 0.6f, stiffness = 380f)) { it },
             exit = fadeOut() + slideOutVertically { it / 2 },
         ) {
-            Row(
-                Modifier.shadow(24.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
-                    .clip(RoundedCornerShape(22.dp)).background(Color(0xFF161C30)).border(1.dp, Line, RoundedCornerShape(22.dp))
-                    .padding(horizontal = 18.dp, vertical = 13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Aqua, Indigo))))
-                Spacer(Modifier.width(12.dp))
-                Text(shown.value, color = Color.White, fontSize = 14.sp)
-            }
+            val shape = RoundedCornerShape(18.dp)
+            Text(
+                shown.value,
+                Modifier.clip(shape).background(DF.SurfaceHigher).border(1.dp, DF.LineStrong, shape).padding(horizontal = 18.dp, vertical = 14.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium, color = DF.Text,
+            )
         }
     }
 
     // ───────────────────────────── Building blocks ─────────────────────────────
 
-    /** A focusable surface: grows and gets a white ring under the TV remote's focus. */
+    /**
+     * A pressable surface that shrinks and springs back, and gets an ivory ring under the TV remote's focus.
+     * With [checked] screen readers announce it as a switch.
+     */
     @Composable
     private fun Focusable(
-        shape: Shape, fill: Color, border: Color, modifier: Modifier = Modifier,
-        onClick: () -> Unit, content: @Composable () -> Unit,
+        shape: Shape, fill: Brush, border: Color, modifier: Modifier = Modifier, pressedScale: Float = 0.95f,
+        checked: Boolean? = null, onClick: () -> Unit, content: @Composable () -> Unit,
     ) {
         val source = remember { MutableInteractionSource() }
         val focused by source.collectIsFocusedAsState()
         val pressed by source.collectIsPressedAsState()
-        val scale by animateFloatAsState(if (pressed) 0.96f else if (focused) 1.03f else 1f, spring(dampingRatio = 0.5f, stiffness = 500f), label = "focus")
+        val scale by animateFloatAsState(
+            if (pressed) pressedScale else if (focused) 1.02f else 1f,
+            spring(dampingRatio = if (pressed) 1f else 0.42f, stiffness = if (pressed) 900f else 380f), label = "press",
+        )
         Box(
             modifier.scale(scale).clip(shape).background(fill)
-                .border(BorderStroke(if (focused) 2.dp else 1.dp, if (focused) Color.White else border), shape)
-                .clickable(interactionSource = source, indication = null, onClick = onClick),
+                .border(BorderStroke(if (focused) 2.dp else 1.dp, if (focused) DF.Text else border), shape)
+                .semantics { checked?.let { toggleableState = ToggleableState(it) } }
+                .clickable(interactionSource = source, indication = null, role = if (checked != null) Role.Switch else Role.Button, onClick = onClick),
         ) { content() }
     }
 
     @Composable
-    private fun Toggle(on: Boolean, a: Color, b: Color) {
-        val x by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 420f), label = "knob")
+    private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+        Focusable(CircleShape, SolidColor(DF.Surface), DF.Line, onClick = onClick) {
+            Icon(icon, label, Modifier.padding(11.dp).size(22.dp), tint = DF.Text)
+        }
+    }
+
+    /** An icon in the family's squircle; it fills with gold as [level] goes to 1. */
+    @Composable
+    private fun IconTile(icon: ImageVector, level: Float = 0f) {
+        val shape = RoundedCornerShape(27)
         Box(
-            Modifier.size(46.dp, 26.dp).clip(CircleShape)
-                .background(Brush.horizontalGradient(listOf(lerp(Color.White.copy(alpha = 0.14f), a, x), lerp(Color.White.copy(alpha = 0.14f), b, x))))
-                .padding(3.dp),
+            Modifier.size(46.dp).clip(shape).background(DF.SurfaceHigher).drawBehind { drawRect(DF.Gold, alpha = level) }.border(1.dp, DF.Line, shape),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, Modifier.size(22.dp), tint = lerp(DF.Primary, DF.OnPrimary, level)) }
+    }
+
+    @Composable
+    private fun Pill(text: String, color: Color = DF.Primary) {
+        Text(
+            text,
+            Modifier.clip(CircleShape).background(color.copy(alpha = 0.14f)).border(1.dp, color.copy(alpha = 0.32f), CircleShape).padding(horizontal = 9.dp, vertical = 3.dp),
+            style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1,
+        )
+    }
+
+    /** Drawn only: the card around it is the switch. */
+    @Composable
+    private fun Toggle(level: Float) {
+        Box(
+            Modifier.size(50.dp, 30.dp).clip(CircleShape).background(DF.SurfaceHigher).drawBehind { drawRect(DF.Gold, alpha = level) }
+                .border(1.dp, lerp(DF.LineStrong, Color.Transparent, level), CircleShape).padding(4.dp),
         ) {
-            Box(Modifier.graphicsLayer { translationX = x * 20.dp.toPx() }.size(20.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Color.White))
+            Box(Modifier.graphicsLayer { translationX = level * 20.dp.toPx() }.size(22.dp).clip(CircleShape).background(lerp(DF.Muted, DF.OnPrimary, level)))
         }
     }
 
     @Composable
-    private fun Button(label: String, primary: Boolean = true, icon: ImageVector? = null, focus: FocusRequester? = null, onClick: () -> Unit) {
+    private fun GoldButton(label: String, icon: ImageVector, focus: FocusRequester? = null, onClick: () -> Unit) {
         Focusable(
-            RoundedCornerShape(18.dp), if (primary) Color.Transparent else Glass, if (primary) Color.Transparent else Line,
-            Modifier.fillMaxWidth().let { m -> focus?.let { m.focusRequester(it) } ?: m }, onClick,
+            RoundedCornerShape(18.dp), DF.Gold, Color.Transparent,
+            Modifier.fillMaxWidth().let { m -> focus?.let { m.focusRequester(it) } ?: m }, onClick = onClick,
         ) {
             Row(
-                Modifier.fillMaxWidth()
-                    .then(if (primary) Modifier.background(Brush.horizontalGradient(listOf(Indigo, Aqua.copy(alpha = 0.9f)))) else Modifier)
-                    .padding(horizontal = 16.dp, vertical = 15.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 15.dp),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
-                icon?.let { Icon(it, null, Modifier.size(18.dp), tint = Color.White); Spacer(Modifier.width(8.dp)) }
-                Text(label, color = Color.White, textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Icon(icon, null, Modifier.size(20.dp), tint = DF.OnPrimary)
+                Spacer(Modifier.width(8.dp))
+                Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp), color = DF.OnPrimary, textAlign = TextAlign.Center)
             }
         }
     }
@@ -711,15 +751,13 @@ class MainActivity : ComponentActivity() {
     /** A row in a sheet: icon, title and a line of detail. */
     @Composable
     private fun ActionRow(icon: ImageVector, title: String, detail: String, onClick: () -> Unit) {
-        Focusable(RoundedCornerShape(18.dp), Glass, Line, Modifier.fillMaxWidth(), onClick) {
+        Focusable(RoundedCornerShape(20.dp), DF.Card, DF.Line, Modifier.fillMaxWidth(), pressedScale = 0.97f, onClick = onClick) {
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.07f)), contentAlignment = Alignment.Center) {
-                    Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
-                }
+                IconTile(icon)
                 Spacer(Modifier.width(14.dp))
                 Column {
-                    Text(title, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 15.sp)
-                    Text(detail, color = Dim, fontSize = 12.sp)
+                    Text(title, style = MaterialTheme.typography.titleMedium, color = DF.Text)
+                    Text(detail, style = MaterialTheme.typography.bodySmall, color = DF.Muted)
                 }
             }
         }
@@ -727,7 +765,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Hint(text: String) {
-        Text(text, color = Dim, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Text(text, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium, color = DF.Muted)
     }
 
     /**
@@ -735,48 +773,40 @@ class MainActivity : ComponentActivity() {
      * Closes with Back or a tap on the dimmed background.
      */
     @Composable
-    private fun Sheet(
-        visible: Boolean, title: String, icon: ImageVector, a: Color, b: Color, onClose: () -> Unit,
-        content: @Composable ColumnScope.() -> Unit,
-    ) {
+    private fun Sheet(visible: Boolean, title: String, icon: ImageVector, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
         BackHandler(enabled = visible, onBack = onClose)
         AnimatedVisibility(visible, enter = fadeIn(tween(250)), exit = fadeOut(tween(250))) {
             BoxWithConstraints(
-                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f))
+                Modifier.fillMaxSize().background(DF.Bg.copy(alpha = 0.75f))
                     // TV: swallow clicks behind without taking the remote's focus
                     .pointerInput(Unit) { detectTapGestures { if (!isTv) onClose() } },
             ) {
                 val wide = maxWidth > 720.dp || isTv
-                val panel = if (wide) RoundedCornerShape(32.dp) else RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+                val panel = if (wide) RoundedCornerShape(28.dp) else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
                 Column(
                     Modifier.align(if (wide) Alignment.Center else Alignment.BottomCenter)
                         .then(if (wide) Modifier.safeDrawingPadding().padding(24.dp).widthIn(max = 560.dp) else Modifier.statusBarsPadding().padding(top = 40.dp).fillMaxWidth())
                         .animateEnterExit(
-                            enter = if (wide) scaleIn(spring(dampingRatio = 0.75f, stiffness = 400f), initialScale = 0.88f) + fadeIn()
-                            else slideInVertically(spring(dampingRatio = 0.85f, stiffness = 380f)) { it },
-                            exit = if (wide) scaleOut(targetScale = 0.92f) + fadeOut() else slideOutVertically(tween(220)) { it },
+                            enter = if (wide) scaleIn(tween(520, easing = Motion.Reveal), initialScale = 0.94f) + fadeIn()
+                            else slideInVertically(tween(520, easing = Motion.Reveal)) { it },
+                            exit = if (wide) scaleOut(targetScale = 0.94f) + fadeOut() else slideOutVertically(tween(220)) { it },
                         )
                         .pointerInput(Unit) { detectTapGestures { } }
                         .clip(panel)
-                        .background(Brush.verticalGradient(listOf(lerp(Panel, a, 0.12f), Panel, Panel)))
-                        .border(1.dp, Brush.verticalGradient(listOf(a.copy(alpha = 0.5f), Line, Color.Transparent)), panel)
+                        .background(DF.BgElevated)
+                        .border(1.dp, Brush.verticalGradient(listOf(DF.LineStrong, DF.Line)), panel)
                         .imePadding()
                         .verticalScroll(rememberScrollState())
                         .then(if (wide) Modifier else Modifier.navigationBarsPadding())
-                        .padding(horizontal = 22.dp, vertical = 14.dp),
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    if (!wide) Box(Modifier.align(Alignment.CenterHorizontally).size(40.dp, 4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.2f)))
+                    if (!wide) Box(Modifier.align(Alignment.CenterHorizontally).size(40.dp, 4.dp).clip(CircleShape).background(DF.LineStrong))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(a, b))),
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(icon, null, Modifier.size(22.dp), tint = Color.White) }
-                        Spacer(Modifier.width(12.dp))
-                        Text(title, Modifier.weight(1f), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                        Focusable(CircleShape, Glass, Line, onClick = onClose) {
-                            Icon(Icons.Rounded.Close, "Chiudi", Modifier.padding(8.dp).size(20.dp), tint = Color.White)
-                        }
+                        IconTile(icon, 1f)
+                        Spacer(Modifier.width(14.dp))
+                        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, color = DF.Text)
+                        RoundButton(Icons.Rounded.Close, "Chiudi", onClose)
                     }
                     content()
                     Spacer(Modifier.height(6.dp))
@@ -785,14 +815,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The code to scan, with its address below. */
     @Composable
     private fun Qr(text: String) {
         val bitmap = remember(text) { qr(text) }
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.shadow(30.dp, RoundedCornerShape(24.dp), ambientColor = Aqua, spotColor = Aqua)
-                    .clip(RoundedCornerShape(24.dp)).background(Color.White).padding(10.dp),
-            ) { Image(bitmap.asImageBitmap(), null, Modifier.size(200.dp)) }
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Image(
+                bitmap.asImageBitmap(), "Codice QR da inquadrare",
+                Modifier.border(3.dp, DF.Gold, RoundedCornerShape(26.dp)).padding(8.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(6.dp).size(200.dp),
+            )
+            Text(text, style = MaterialTheme.typography.bodySmall, color = DF.Muted, textAlign = TextAlign.Center)
         }
     }
 
@@ -801,12 +833,12 @@ class MainActivity : ComponentActivity() {
         OutlinedTextField(
             value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
             shape = RoundedCornerShape(16.dp),
-            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = if (mono) androidx.compose.ui.text.font.FontFamily.Monospace else null),
+            textStyle = MaterialTheme.typography.bodyLarge.let { if (mono) it.copy(fontFamily = FontFamily.Monospace) else it },
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                focusedContainerColor = Color.White.copy(alpha = 0.04f), unfocusedContainerColor = Color.White.copy(alpha = 0.03f),
-                focusedBorderColor = Aqua, unfocusedBorderColor = Line,
-                focusedLabelColor = Aqua, unfocusedLabelColor = Faint, cursorColor = Aqua,
+                focusedTextColor = DF.Text, unfocusedTextColor = DF.Text,
+                focusedContainerColor = DF.Bg, unfocusedContainerColor = DF.Bg,
+                focusedBorderColor = DF.Primary, unfocusedBorderColor = DF.LineStrong,
+                focusedLabelColor = DF.Primary, unfocusedLabelColor = DF.Muted, cursorColor = DF.Primary,
             ),
         )
     }
@@ -821,12 +853,11 @@ class MainActivity : ComponentActivity() {
         } else {
             Hint(if (isTv) "Inquadra il codice con il telefono e accedi." else "Apri il link e accedi, oppure inquadra il codice da un altro dispositivo.")
             Qr(url)
-            Text(url, color = Faint, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             val browser = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             if (browser.resolveActivity(packageManager) != null) {
                 val focus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { if (isTv) runCatching { focus.requestFocus() } }
-                Button("Apri nel browser", icon = Icons.Rounded.Language, focus = focus) { startActivity(browser) }
+                GoldButton("Apri nel browser", Icons.Rounded.Language, focus) { startActivity(browser) }
             }
         }
     }
@@ -860,7 +891,7 @@ class MainActivity : ComponentActivity() {
             )
             if (Vpn.protonConf.exists() && !Vpn.proton) {
                 val saved = Surfshark.protonCountry(runCatching { Vpn.protonConf.readText() }.getOrNull())
-                Button("Usa Proton VPN" + (saved?.let { " · $it" } ?: ""), icon = Icons.Rounded.Lock) {
+                GoldButton("Usa Proton VPN" + (saved?.let { " · $it" } ?: ""), Icons.Rounded.Lock) {
                     work { Vpn.useProton(true); loadConf(); importing = false; message = "Ora usi Proton VPN" }
                 }
             }
@@ -880,7 +911,7 @@ class MainActivity : ComponentActivity() {
                     Text(
                         if (f) "A ogni accensione D Net sceglie il server che risponde prima. Tocca i paesi da escludere."
                         else "Scegli un server fisso. La chiave resta anche se cambi paese.",
-                        color = Dim, fontSize = 13.sp, lineHeight = 18.sp,
+                        style = MaterialTheme.typography.bodyMedium, color = DF.Muted,
                     )
                 }
                 Field(query, { query = it }, if (fastest) "Cerca i paesi da escludere" else "Cerca paese o città")
@@ -889,24 +920,25 @@ class MainActivity : ComponentActivity() {
                 val shown = rows.filter { query.isBlank() || it.second.contains(query.trim(), ignoreCase = true) }
                 Column(
                     Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(20.dp))
-                        .background(Color.Black.copy(alpha = 0.25f)).border(1.dp, Line, RoundedCornerShape(20.dp))
+                        .background(DF.Bg).border(1.dp, DF.Line, RoundedCornerShape(20.dp))
                         .verticalScroll(rememberScrollState()).padding(6.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     shown.forEach { (id, label) ->
                         val selected = if (fastest) id.uppercase() in Surfshark.codes(exclude) else id == host
-                        val tint = if (fastest) Color(0xFFFF6B7A) else Aqua
+                        val tint = if (fastest) DF.Error else DF.Primary
                         Focusable(
-                            RoundedCornerShape(14.dp), if (selected) tint.copy(alpha = 0.16f) else Color.Transparent, Color.Transparent, Modifier.fillMaxWidth(),
+                            RoundedCornerShape(14.dp), SolidColor(if (selected) tint.copy(alpha = 0.14f) else Color.Transparent), Color.Transparent,
+                            Modifier.fillMaxWidth(), pressedScale = 0.97f, checked = selected,
                             onClick = {
                                 if (fastest) exclude = Surfshark.codes(exclude).let { if (selected) it - id.uppercase() else it + id.uppercase() }.joinToString(",")
                                 else host = id
                             },
                         ) {
                             Row(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(label, Modifier.weight(1f), color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = DF.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 AnimatedVisibility(selected, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
-                                    if (fastest) Text("ESCLUSO", color = tint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                                    if (fastest) Pill("Escluso", tint)
                                     else Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = tint)
                                 }
                             }
@@ -915,13 +947,13 @@ class MainActivity : ComponentActivity() {
                 }
                 val server = servers.firstOrNull { it.host == host }
                 val excluded = Surfshark.codes(exclude).mapNotNull { c -> servers.firstOrNull { it.code.uppercase() == c }?.country }.joinToString(", ").ifEmpty { null }
-                Button(
+                GoldButton(
                     when {
                         fastest -> "Usa il più veloce" + (excluded?.let { ", tranne $it" } ?: "")
                         server == null -> "Scegli un server"
                         else -> "Usa ${server.country} · ${server.location}"
                     },
-                    icon = if (fastest) Icons.Rounded.Bolt else Icons.Rounded.Place,
+                    if (fastest) Icons.Rounded.Bolt else Icons.Rounded.Place,
                 ) {
                     when {
                         key.isBlank() -> message = "Incolla la chiave privata di Surfshark"
@@ -955,7 +987,6 @@ class MainActivity : ComponentActivity() {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Hint("Copia la configurazione di D Net del telefono, oppure inserisci la chiave o invia il file da lì.")
                     Qr(url)
-                    Text(url, color = Faint, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
             }
         }
@@ -963,25 +994,28 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Step(text: String) {
-        Text(text.uppercase(), Modifier.padding(top = 6.dp), color = Faint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.6.sp)
+        Text(text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleLarge, color = DF.Text)
     }
 
-    /** Two choices, like "Il più veloce" | "Server fisso", with a sliding highlight. */
+    /** Two choices, like "Il più veloce" | "Server fisso". The gold highlight stretches: its leading edge arrives first. */
     @Composable
     private fun Segmented(first: Boolean, a: Pair<String, ImageVector>, b: Pair<String, ImageVector>, onFirst: () -> Unit, onSecond: () -> Unit) {
-        val x by animateFloatAsState(if (first) 0f else 1f, spring(dampingRatio = 0.7f, stiffness = 450f), label = "seg")
-        BoxWithConstraints(Modifier.fillMaxWidth().height(50.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f)).border(1.dp, Line, CircleShape).padding(4.dp)) {
-            val half = maxWidth / 2
-            Box(Modifier.graphicsLayer { translationX = x * half.toPx() }.width(half).fillMaxHeight().clip(CircleShape).background(Brush.horizontalGradient(listOf(Aqua, Sky))))
-            Row(Modifier.fillMaxSize()) {
-                listOf(Triple(a.first, a.second, onFirst), Triple(b.first, b.second, onSecond)).forEachIndexed { i, (label, icon, click) ->
-                    val active = (i == 0) == first
-                    Focusable(CircleShape, Color.Transparent, Color.Transparent, Modifier.weight(1f).fillMaxHeight(), onClick = click) {
-                        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                            Icon(icon, null, Modifier.size(16.dp), tint = if (active) Void else Dim)
-                            Spacer(Modifier.width(6.dp))
-                            Text(label, color = if (active) Void else Dim, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        }
+        val left by animateFloatAsState(if (first) 0f else 0.5f, tween(if (first) 260 else 620, easing = Motion.Reveal), label = "left")
+        val right by animateFloatAsState(if (first) 0.5f else 1f, tween(if (first) 620 else 260, easing = Motion.Reveal), label = "right")
+        Row(
+            Modifier.fillMaxWidth().height(52.dp).clip(CircleShape).background(DF.Surface).border(1.dp, DF.Line, CircleShape).padding(4.dp)
+                .drawBehind {
+                    drawRoundRect(DF.Gold, Offset(size.width * left, 0f), Size(size.width * (right - left), size.height), CornerRadius(size.height / 2))
+                },
+        ) {
+            listOf(Triple(a.first, a.second, onFirst), Triple(b.first, b.second, onSecond)).forEachIndexed { i, (label, icon, click) ->
+                val active = (i == 0) == first
+                val color by animateColorAsState(if (active) DF.OnPrimary else DF.Muted, tween(260), label = "tab")
+                Focusable(CircleShape, SolidColor(Color.Transparent), Color.Transparent, Modifier.weight(1f).fillMaxHeight(), checked = active, onClick = click) {
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon, null, Modifier.size(16.dp), tint = color)
+                        Spacer(Modifier.width(6.dp))
+                        Text(label, style = MaterialTheme.typography.labelLarge, color = color, maxLines = 1)
                     }
                 }
             }
@@ -997,21 +1031,7 @@ class MainActivity : ComponentActivity() {
                 "La TV (${Uri.parse(url).host}) prende la configurazione $vpnName di questo telefono. " +
                     "Tailscale invece si attiva sulla TV con il suo accesso.",
             )
-            Button("Invia alla TV", icon = Icons.Rounded.Tv) { sendToTv(url) }
-        }
-    }
-
-    /** Where the traffic goes right now: one lit lane per destination. */
-    @Composable
-    private fun Routes(s: Vpn.State) {
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Glass).border(1.dp, Line, RoundedCornerShape(24.dp)).padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text("PERCORSO DEL TRAFFICO", color = Faint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.6.sp)
-            Lane("Tailnet", if (s.tailscaleOn) "Tailscale" else "Spenta", s.tailscaleOn, Indigo, Violet)
-            Lane("Internet", if (s.surfshark) vpnName else "Diretto", s.surfshark, Aqua, Sky)
-            Lane("Rete di casa", "Diretta", true, Slate, Color(0xFF7A849C))
+            GoldButton("Invia alla TV", Icons.Rounded.Tv) { sendToTv(url) }
         }
     }
 
@@ -1021,28 +1041,16 @@ class MainActivity : ComponentActivity() {
             "Tailscale e $vpnName girano insieme dentro un'unica VPN: la tailnet passa da Tailscale, " +
                 "tutto il resto da $vpnName. La rete di casa resta raggiungibile.",
         )
-        update?.let { u -> Button("Aggiorna alla versione ${u.version}", icon = Icons.Rounded.Downloading) { installUpdate(u) } }
+        update?.let { u -> GoldButton("Aggiorna alla versione ${u.version}", Icons.Rounded.Downloading) { installUpdate(u) } }
         ActionRow(Icons.Rounded.Refresh, "Cerca aggiornamenti", "Versione installata: $version", ::checkUpdate)
         ActionRow(Icons.Rounded.Summarize, "Condividi diagnostica", "Stato e log del motore VPN", ::shareLog)
-    }
-
-    @Composable
-    private fun Lane(from: String, to: String, on: Boolean, a: Color, b: Color) {
-        val level by animateFloatAsState(if (on) 1f else 0f, tween(500), label = "lane")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(from, Modifier.width(100.dp), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Box(Modifier.weight(1f).clip(CircleShape)) { FlowBar(level, a, b) }
-            AnimatedContent(to, Modifier.width(86.dp), label = "to") {
-                Text(it, color = lerp(Faint, lerp(a, Color.White, 0.3f), level), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
-            }
-        }
     }
 }
 
 private fun qr(text: String): Bitmap {
     val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 512, 512, mapOf(com.google.zxing.EncodeHintType.MARGIN to 1))
     val pixels = IntArray(matrix.width * matrix.height) { i ->
-        if (matrix[i % matrix.width, i / matrix.width]) 0xFF05070F.toInt() else 0xFFFFFFFF.toInt()
+        if (matrix[i % matrix.width, i / matrix.width]) 0xFF050505.toInt() else 0xFFFFFFFF.toInt()
     }
     return Bitmap.createBitmap(pixels, matrix.width, matrix.height, Bitmap.Config.ARGB_8888)
 }

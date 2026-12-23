@@ -68,13 +68,7 @@ class VuppienneService : VpnService(), libtailscale.IPNService {
             .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(title)
             .setContentText(text)
-            .setColor(
-                when {
-                    s.tailscaleOn && !s.surfshark -> 0xFF4A5CF7.toInt()
-                    s.anyOn -> 0xFF16C4B4.toInt()
-                    else -> 0xFF6B7280.toInt()
-                }
-            )
+            .setColor(if (s.anyOn) 0xFFFFB800.toInt() else 0xFFB8AA8D.toInt())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(open)

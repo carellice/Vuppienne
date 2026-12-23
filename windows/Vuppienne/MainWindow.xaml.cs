@@ -3,6 +3,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Animation;
 using Windows.UI;
 using WinRT.Interop;
 
@@ -10,11 +11,14 @@ namespace Vuppienne;
 
 public sealed partial class MainWindow : Window
 {
-    static readonly Color Grey1 = Color.FromArgb(255, 0x1C, 0x22, 0x36), Grey2 = Color.FromArgb(255, 0x0B, 0x0F, 0x1C), Slate = Color.FromArgb(255, 0x3B, 0x44, 0x59);
-    static readonly Color Indigo = Color.FromArgb(255, 0x5B, 0x6C, 0xFF), Indigo2 = Color.FromArgb(255, 0xA4, 0x6B, 0xFF);
-    static readonly Color Teal = Color.FromArgb(255, 0x1F, 0xE5, 0xC9), Teal2 = Color.FromArgb(255, 0x1C, 0x9B, 0xFF);
-    static readonly Color Coral = Color.FromArgb(255, 0xFF, 0x6B, 0x7A);
+    static readonly Color Gold = Color.FromArgb(255, 0xFF, 0xD8, 0x4D), GoldStrong = Color.FromArgb(255, 0xFF, 0xB8, 0x00), OnGold = Color.FromArgb(255, 0x16, 0x10, 0x06);
+    static readonly Color SurfaceHigher = Color.FromArgb(255, 0x24, 0x20, 0x16), Surface = Color.FromArgb(255, 0x11, 0x10, 0x0D);
+    static readonly Color Line = Color.FromArgb(0x29, 0xFF, 0xDC, 0x80), Ivory = Color.FromArgb(255, 0xFF, 0xFA, 0xF0);
+    static readonly Color Muted = Color.FromArgb(255, 0xB8, 0xAA, 0x8D), Success = Color.FromArgb(255, 0xA8, 0xF0, 0xB0);
+    /// Off when Windows is set to show no animations.
+    static readonly bool Animate = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
     static Color Alpha(Color c, byte a) => Color.FromArgb(a, c.R, c.G, c.B);
+    static Microsoft.UI.Xaml.Media.Brush Themed(string key) => (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[key];
     static Microsoft.UI.Xaml.Media.SolidColorBrush Brush(Color c) => new(c);
     bool spinning;
 
@@ -32,11 +36,12 @@ public sealed partial class MainWindow : Window
         SetTitleBar(TitleBar);
         // the caption buttons follow the Windows theme, so with Windows in light mode they were black on the dark window
         var bar = AppWindow.TitleBar;
+        bar.PreferredHeightOption = TitleBarHeightOption.Tall;
         bar.ButtonBackgroundColor = bar.ButtonInactiveBackgroundColor = Colors.Transparent;
-        bar.ButtonForegroundColor = bar.ButtonHoverForegroundColor = bar.ButtonPressedForegroundColor = Colors.White;
-        bar.ButtonInactiveForegroundColor = Alpha(Colors.White, 0x80);
-        bar.ButtonHoverBackgroundColor = Alpha(Colors.White, 0x1A);
-        bar.ButtonPressedBackgroundColor = Alpha(Colors.White, 0x33);
+        bar.ButtonForegroundColor = bar.ButtonHoverForegroundColor = bar.ButtonPressedForegroundColor = Ivory;
+        bar.ButtonInactiveForegroundColor = Alpha(Ivory, 0x80);
+        bar.ButtonHoverBackgroundColor = Alpha(Gold, 0x24);
+        bar.ButtonPressedBackgroundColor = Alpha(Gold, 0x40);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "icon.ico"));
         var scale = Native.GetDpiForWindow(hWnd) / 96.0;
         AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(480 * scale), (int)(820 * scale)));
@@ -52,7 +57,7 @@ public sealed partial class MainWindow : Window
         timer.Interval = TimeSpan.FromSeconds(5);
         timer.Tick += async (_, _) => { if (!busy) await Refresh(); };
         timer.Start();
-        Drift.Begin();
+        if (Animate) { Drift.Begin(); Dust(); }
         _ = Refresh();
         var (startup, startupTray) = Startup.Read();
         rendering = true;
@@ -62,6 +67,31 @@ public sealed partial class MainWindow : Window
         rendering = false;
         CheckUpdate.Content = $"Cerca aggiornamenti · {Updater.Current}";
         _ = FindUpdate(quiet: true);
+    }
+
+    /// Ivory grains rising slowly over the background.
+    void Dust()
+    {
+        var random = new Random(7);
+        for (var i = 0; i < 26; i++)
+        {
+            var size = 1.5 + random.NextDouble() * 3;
+            var move = new Microsoft.UI.Xaml.Media.TranslateTransform();
+            var grain = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = size, Height = size, Fill = Brush(Color.FromArgb(255, 0xFF, 0xF0, 0xAD)), Opacity = 0, RenderTransform = move };
+            Sky.Children.Add(grain);
+            var x = random.NextDouble();
+            Sky.SizeChanged += (_, e) => Canvas.SetLeft(grain, x * e.NewSize.Width);
+            var time = TimeSpan.FromSeconds(18 + random.NextDouble() * 16);
+            var rise = new DoubleAnimation { From = 1000, To = -20, Duration = time };
+            var glow = new DoubleAnimation { From = 0, To = 0.15 + random.NextDouble() * 0.3, Duration = time / 2, AutoReverse = true };
+            Storyboard.SetTarget(rise, move);
+            Storyboard.SetTargetProperty(rise, "Y");
+            Storyboard.SetTarget(glow, grain);
+            Storyboard.SetTargetProperty(glow, "Opacity");
+            var story = new Storyboard { RepeatBehavior = RepeatBehavior.Forever, Children = { rise, glow } };
+            story.Begin();
+            story.Seek(time * random.NextDouble()); // already spread over the window at start
+        }
     }
 
     Updater.Release? update;
@@ -152,16 +182,17 @@ public sealed partial class MainWindow : Window
         SurfsharkSwitch.IsEnabled = Vpn.HasWireGuard && Vpn.HasConf && !busy;
         Power.IsEnabled = !busy;
         Busy.IsActive = busy;
-        // the ring turns while on, faster while working
-        var spin = busy || tailscale || surfshark;
+        // the rings turn while on, faster while working
+        var spin = Animate && (busy || tailscale || surfshark);
         Spin.SpeedRatio = busy ? 4 : 1;
         if (spin != spinning) { if (spin) Spin.Begin(); else Spin.Stop(); spinning = spin; }
-        TailscaleCard.BorderBrush = Brush(tailscale ? Alpha(Indigo, 0x8C) : Alpha(Colors.White, 0x17));
-        SurfsharkCard.BorderBrush = Brush(surfshark ? Alpha(Teal, 0x8C) : Alpha(Colors.White, 0x17));
-        TailscaleCard.Background = Brush(tailscale ? Alpha(Indigo, 0x24) : Alpha(Colors.White, 0x0D));
-        SurfsharkCard.Background = Brush(surfshark ? Alpha(Teal, 0x1C) : Alpha(Colors.White, 0x0D));
-        PillDot.Fill = Brush(tailscale || surfshark ? Teal : Coral);
-        PillText.Text = tailscale || surfshark ? "PROTETTO" : "SPENTO";
+        Light(TailscaleCard, TailscaleTile, TailscaleIcon, OuterRing, tailscale);
+        Light(SurfsharkCard, SurfsharkTile, SurfsharkIcon, InnerRing, surfshark);
+        var pill = tailscale || surfshark ? Success : Muted;
+        PillDot.Fill = PillText.Foreground = Brush(pill);
+        Pill.Background = Brush(Alpha(pill, 0x24));
+        Pill.BorderBrush = Brush(Alpha(pill, 0x52));
+        PillText.Text = tailscale || surfshark ? "Protetto" : "Spento";
         PowerIcon.Opacity = busy ? 0.4 : 1;
         TailscaleGet.Visibility = Vpn.HasTailscale ? Visibility.Collapsed : Visibility.Visible;
         WireGuardGet.Visibility = Vpn.HasWireGuard ? Visibility.Collapsed : Visibility.Visible;
@@ -172,33 +203,42 @@ public sealed partial class MainWindow : Window
         SwitchVpn.Visibility = Vpn.Other != null ? Visibility.Visible : Visibility.Collapsed;
         SwitchVpn.IsEnabled = !busy;
 
-        var (title, detail, top, bottom) = (tailscale, surfshark) switch
+        var (title, detail) = (tailscale, surfshark) switch
         {
-            (true, true) => ("Tutto acceso", $"Tailscale e {Vpn.Name} attivi insieme", Indigo, Teal),
-            (true, false) => ("Tailscale attivo", "Connesso alla tua tailnet", Indigo, Indigo2),
-            (false, true) => ($"{Vpn.Name} attivo", "Il tuo traffico è protetto", Teal, Teal2),
-            _ => ("Disconnesso", "Premi per accendere le VPN", Grey1, Grey2),
+            (true, true) => ("Tutto acceso", $"Tailscale e {Vpn.Name} attivi insieme"),
+            (true, false) => ("Tailscale attivo", "Connesso alla tua tailnet"),
+            (false, true) => ($"{Vpn.Name} attivo", "Il tuo traffico è protetto"),
+            _ => ("Disconnesso", "Premi per accendere le VPN"),
         };
-        StatusTitle.Text = title;
+        var on = tailscale || surfshark;
+        // when on, the last word goes gold
+        var last = on ? title.LastIndexOf(' ') : title.Length;
+        StatusTitle.Text = title[..last];
+        StatusWord.Text = title[last..].Trim();
+        StatusGold.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         StatusDetail.Text = detail;
         tray.ToggleLabel = tailscale || surfshark ? "Spegni le VPN" : "Accendi le VPN";
         if (title != lastTitle)
         {
-            var on = tailscale || surfshark;
-            PaintTop.To = top;
-            PaintBottom.To = bottom;
-            PaintRingTop.To = on ? top : Colors.White;
-            PaintRingBottom.To = on ? bottom : Colors.White;
-            // gradient stops of radial brushes don't animate: set straight away
-            HaloStop.Color = Alpha(top, 0xC0);
-            AuroraA.Color = Alpha(on ? top : Slate, on ? (byte)0x90 : (byte)0x50);
-            AuroraB.Color = Alpha(on ? bottom : Slate, on ? (byte)0x70 : (byte)0x40);
+            PaintTop.To = on ? Gold : SurfaceHigher;
+            PaintBottom.To = on ? GoldStrong : Surface;
             Paint.Begin();
-            Ring.Opacity = on ? 0.95 : 0.3;
-            if (on) Pulse.Begin(); else { Pulse.Stop(); Halo.Opacity = 0; }
+            PowerIcon.Foreground = Busy.Foreground = Brush(on ? OnGold : Gold);
+            Halo.Opacity = on ? 1 : 0.3;
+            Nebulae.Opacity = on ? 1 : 0.5;
+            if (on && Animate) Underline.Begin();
             tray.Update($"D Net: {title}", lastTitle is null ? null : detail);
             lastTitle = title;
         }
+    }
+
+    /// A VPN's card and its ring around the power button: gold while on.
+    void Light(Border card, Border tile, FontIcon icon, UIElement ring, bool on)
+    {
+        card.BorderBrush = Brush(on ? Alpha(Gold, 0x99) : Line);
+        tile.Background = on ? Themed("Gold") : Brush(SurfaceHigher);
+        icon.Foreground = Brush(on ? OnGold : Gold);
+        ring.Opacity = on ? 1 : 0;
     }
 
     async Task Apply(bool? wantTailscale, bool? wantSurfshark)
@@ -277,6 +317,9 @@ public sealed partial class MainWindow : Window
             PrimaryButtonText = "Salva",
             CloseButtonText = "Annulla",
             DefaultButton = ContentDialogButton.Primary,
+            Background = Themed("BgElevated"),
+            BorderBrush = Themed("LineStrong"),
+            CornerRadius = new(26),
             Content = new StackPanel
             {
                 Spacing = 14,
@@ -291,6 +334,7 @@ public sealed partial class MainWindow : Window
                 },
             },
         };
+        foreach (var (name, value) in (ResourceDictionary)Application.Current.Resources["DialogResources"]) dialog.Resources[name] = value;
         _ = LoadServers();
         async Task LoadServers()
         {

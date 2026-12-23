@@ -86,4 +86,5 @@ Windows: `dotnet publish windows/Vuppienne -c Release -o out`
 ## Licenze
 
 La cartella `go/libtailscale` e parte del codice Android vengono dal [client Android di Tailscale](https://github.com/tailscale/tailscale-android), licenza BSD-3-Clause (vedi `go/LICENSE-tailscale`).
+I font Bricolage Grotesque e Inter sono distribuiti con la SIL Open Font License 1.1.
 D Net non è un prodotto di Tailscale Inc., di Surfshark né di Proton.

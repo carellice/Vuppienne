@@ -114,10 +114,12 @@ class ConfReceiver(private val onConf: (String, String?) -> Unit) {
         const val FASTEST = "fastest"
 
         private const val PAGE = """<!doctype html><html lang="it"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>D Net</title>
-<style>body{font-family:system-ui,sans-serif;background:#0b1020;color:#fff;max-width:560px;margin:auto;padding:24px}
-h2{font-size:18px;margin-top:28px}input,select{width:100%;box-sizing:border-box;margin:8px 0;padding:12px;background:#161c2e;color:#fff;border:1px solid #2a3350;border-radius:12px;font-size:16px}
-textarea{width:100%;box-sizing:border-box;margin:12px 0;background:#161c2e;color:#fff;border:1px solid #2a3350;border-radius:12px;padding:10px;font-family:monospace}
-button,a.b{display:block;text-align:center;text-decoration:none;box-sizing:border-box;width:100%;padding:14px;border:0;border-radius:14px;background:linear-gradient(135deg,#4a5cf7,#16c4b4);color:#fff;font-size:17px}</style>
+<style>:root{color-scheme:dark}body{font:14px/20px Inter,system-ui,sans-serif;background:radial-gradient(90% 420px at 15% 0,#ffb80033,transparent) no-repeat #050505;color:#fffaf0;max-width:560px;margin:auto;padding:26px 20px}
+h1,h2{font-family:"Bricolage Grotesque",Inter,system-ui,sans-serif}h1{font-size:30px;line-height:34px;letter-spacing:-.02em;margin:0}h2{font-size:22px;line-height:26px;margin:30px 0 8px}p{color:#b8aa8d}p b{color:#fffaf0}
+input,select,textarea{width:100%;box-sizing:border-box;margin:8px 0;padding:14px;background:#050505;color:#fffaf0;border:1px solid #ffd84d57;border-radius:16px;font:16px Inter,system-ui,sans-serif}
+textarea{font-family:ui-monospace,Consolas,monospace}input:focus,select:focus,textarea:focus{outline:0;border-color:#ffd84d}
+button,a.b{display:block;text-align:center;text-decoration:none;box-sizing:border-box;width:100%;margin-top:8px;padding:15px 18px;border:0;border-radius:18px;background:linear-gradient(135deg,#ffd84d,#ffb800);color:#161006;font:600 15px Inter,system-ui,sans-serif;transition:transform .3s cubic-bezier(.34,1.56,.64,1)}
+button:active,a.b:active{transform:scale(.95)}button:focus-visible,a.b:focus-visible{outline:2px solid #fffaf0;outline-offset:3px}@media(prefers-reduced-motion:reduce){*{transition:none!important}}</style>
 </head><body><h1>D Net</h1>{{body}}</body></html>"""
     }
 }
