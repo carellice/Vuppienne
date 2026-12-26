@@ -896,7 +896,8 @@ class MainActivity : ComponentActivity() {
         if (protonTab) {
             Hint(
                 "Proton VPN non ha un elenco pubblico dei server: sul sito account.protonvpn.com apri Download → Configurazioni WireGuard, " +
-                    "scegli il server e scarica il file .conf, poi sceglilo qui sotto. Per cambiare paese importa un altro file.",
+                    "scegli il server e scarica il file .conf, poi sceglilo qui sotto. Per cambiare paese importa un altro file. " +
+                    "Con Proton Plus evita i server con FREE nel nome (come NL-FREE#160): sono quelli gratuiti, più lenti.",
             )
             if (Vpn.protonConf.exists() && !Vpn.proton) {
                 val saved = Surfshark.protonCountry(runCatching { Vpn.protonConf.readText() }.getOrNull())

@@ -48,7 +48,7 @@ In **Impostazioni e informazioni** **Avvia con Windows** fa partire D Net all'ac
 
    Per cambiare paese basta toccare **Cambia server** e scegliere un altro server: la chiave resta.
 
-   **Proton VPN** al posto di Surfshark: su [account.protonvpn.com](https://account.protonvpn.com) apri **Download → Configurazioni WireGuard**, scegli il server e scarica il file `.conf`; in D Net apri la scheda **Proton VPN** e scegli il file (o invialo **dal telefono**). Proton non ha un elenco pubblico dei server, quindi per cambiare paese importi un altro file. Surfshark e Proton restano salvati entrambi: **Usa Proton VPN** / **Passa a…** (su Windows) cambia quello in uso. Su Windows importa il file con **.conf**.
+   **Proton VPN** al posto di Surfshark: su [account.protonvpn.com](https://account.protonvpn.com) apri **Download → Configurazioni WireGuard**, scegli il server e scarica il file `.conf`; in D Net apri la scheda **Proton VPN** e scegli il file (o invialo **dal telefono**). Proton non ha un elenco pubblico dei server, quindi per cambiare paese importi un altro file. Con Proton Plus non scegliere i server con `FREE` nel nome (come `NL-FREE#160`): sono quelli gratuiti, più lenti; se il file è di uno di questi, D Net lo scrive accanto al paese. Surfshark e Proton restano salvati entrambi: **Usa Proton VPN** / **Passa a…** (su Windows) cambia quello in uso. Su Windows importa il file con **.conf**.
 3. Premi il pulsante grande.
 
 ### DNS

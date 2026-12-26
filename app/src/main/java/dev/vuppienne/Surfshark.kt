@@ -82,9 +82,14 @@ object Surfshark {
     /** "🇮🇹 Italia" from a server host like it-mil.prod.surfshark.com. */
     fun country(host: String?): String? = countryOf(host?.substringBefore('-'))
 
-    /** "🇮🇹 Italia" from a Proton VPN config: its peer comment names the server, like "# IT#12" (Secure Core: "# CH-IT#1"). */
-    fun protonCountry(conf: String?): String? =
-        countryOf(conf?.let { Regex("""(?m)^\s*#\s*(?:[A-Za-z]{2}-)?([A-Za-z]{2})#\d+""").find(it)?.groupValues?.get(1) })
+    /**
+     * "🇮🇹 Italia" from a Proton VPN config: its peer comment names the server, like "# IT#12" (Secure Core: "# CH-IT#1").
+     * A free server ("# NL-FREE#160") is slow even with a paid plan, so the text says it.
+     */
+    fun protonCountry(conf: String?): String? {
+        val (code, free) = Regex("""(?m)^\s*#\s*(?:[A-Za-z]{2}-)?([A-Za-z]{2})(-FREE)?#\d+""").find(conf.orEmpty())?.destructured ?: return null
+        return countryOf(code)?.let { if (free.isEmpty()) it else "$it · server gratuito" }
+    }
 
     // Surfshark and Proton write the UK as uk
     private fun countryOf(raw: String?): String? {

@@ -18,6 +18,7 @@ import (
 	"os"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/tailscale/wireguard-go/conn"
@@ -38,6 +39,8 @@ type surfRequest struct {
 	conf  string
 	reply chan error
 }
+
+const udpGRO = 104 // UDP_GRO, missing from package syscall
 
 var onSurfshark = make(chan surfRequest)
 
@@ -92,8 +95,17 @@ func (b *backend) setSurfshark(text string) error {
 	// the tunnel's own UDP sockets must not loop back into the VPN
 	std := bind.(*conn.StdNetBind)
 	for _, peek := range []func() (int, error){std.PeekLookAtSocketFd4, std.PeekLookAtSocketFd6} {
-		if fd, err := peek(); err == nil && !vpnService.service.Protect(int32(fd)) {
+		fd, err := peek()
+		if err != nil {
+			continue
+		}
+		if !vpnService.service.Protect(int32(fd)) {
 			log.Printf("surfshark: protect(%d) failed", fd)
+		}
+		// wireguard-go turns UDP_GRO on, but on Android it reads one packet at a time and
+		// throws away the ones the kernel merged: on a fast network, nearly every download packet.
+		if err := syscall.SetsockoptInt(fd, syscall.IPPROTO_UDP, udpGRO, 0); err != nil {
+			log.Printf("surfshark: UDP_GRO off: %v", err) // a kernel without it never merges
 		}
 	}
 	b.surf.Store(&surfshark{conf: c, dev: dev, tun: t})

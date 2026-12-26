@@ -181,11 +181,13 @@ static class Vpn
 
     /// Country of the server in use: from the Surfshark host (it-mil.prod.surfshark.com), or from the comment
     /// Proton writes over its peer ("# IT#12", Secure Core "# CH-IT#1"). Both write the UK as uk.
+    /// A free Proton server ("# NL-FREE#160") is slow even with a paid plan, so the text says it.
     public static string? Country()
     {
-        var code = (Proton ? Saved(@"^\s*#\s*(?:[a-z]{2}-)?([a-z]{2})#\d+", ProtonPath) : Saved(@"^\s*Endpoint\s*=\s*([a-z]{2})-"))?.ToUpperInvariant();
+        var code = (Proton ? Saved(@"^\s*#\s*(?:[a-z]{2}-)?([a-z]{2})(?:-FREE)?#\d+", ProtonPath) : Saved(@"^\s*Endpoint\s*=\s*([a-z]{2})-"))?.ToUpperInvariant();
         if (code == null) return null;
-        try { return new RegionInfo(code == "UK" ? "GB" : code).DisplayName; }
+        var free = Proton && Saved(@"^\s*#\s*[a-z-]*(-FREE)#\d+", ProtonPath) != null ? " · server gratuito" : "";
+        try { return new RegionInfo(code == "UK" ? "GB" : code).DisplayName + free; }
         catch (ArgumentException) { return null; }
     }
 
