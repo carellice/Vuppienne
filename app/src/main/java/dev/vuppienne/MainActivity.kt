@@ -83,6 +83,7 @@ import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Summarize
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.Icon
@@ -143,7 +144,9 @@ import kotlin.math.PI
 import kotlin.math.sin
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class MainActivity : ComponentActivity() {
     private var busy by mutableStateOf(false)
@@ -240,9 +243,10 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Vpn.refresh() }
             // Tailscale remembers it was on: bring the VPN back if the app was closed meanwhile
-            val s = Vpn.state.value
+            // (just opened, the engine needs a moment to say so)
+            val s = withTimeoutOrNull(10_000) { Vpn.state.first { it.tailscale != "NoState" } } ?: Vpn.state.value
             if (!s.service && (s.tailscaleOn || Vpn.wantSurfshark) && VpnService.prepare(this@MainActivity) == null) {
-                work { Vpn.switch(this@MainActivity, null, Vpn.wantSurfshark.takeIf { it }) }
+                work { Vpn.switch(this@MainActivity, s.tailscaleOn.takeIf { it }, Vpn.wantSurfshark.takeIf { it }) }
             }
         }
     }
@@ -748,16 +752,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** A row in a sheet: icon, title and a line of detail. */
+    /** A row in a sheet: icon, title and a line of detail; with [checked], a switch. */
     @Composable
-    private fun ActionRow(icon: ImageVector, title: String, detail: String, onClick: () -> Unit) {
-        Focusable(RoundedCornerShape(20.dp), DF.Card, DF.Line, Modifier.fillMaxWidth(), pressedScale = 0.97f, onClick = onClick) {
+    private fun ActionRow(icon: ImageVector, title: String, detail: String, checked: Boolean? = null, onClick: () -> Unit) {
+        Focusable(RoundedCornerShape(20.dp), DF.Card, DF.Line, Modifier.fillMaxWidth(), pressedScale = 0.97f, checked = checked, onClick = onClick) {
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconTile(icon)
                 Spacer(Modifier.width(14.dp))
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleMedium, color = DF.Text)
                     Text(detail, style = MaterialTheme.typography.bodySmall, color = DF.Muted)
+                }
+                checked?.let { on ->
+                    val level by animateFloatAsState(if (on) 1f else 0f, tween(260), label = "toggle")
+                    Spacer(Modifier.width(12.dp))
+                    Toggle(level)
                 }
             }
         }
@@ -1041,9 +1050,17 @@ class MainActivity : ComponentActivity() {
             "Tailscale e $vpnName girano insieme dentro un'unica VPN: la tailnet passa da Tailscale, " +
                 "tutto il resto da $vpnName. La rete di casa resta raggiungibile.",
         )
+        // a TV has no mobile data to switch to
+        if (!isTv) {
+            var restart by remember { mutableStateOf(Vpn.restartOnSwitch) }
+            ActionRow(
+                Icons.Rounded.SwapHoriz, "Riavvia Tailscale al cambio di rete",
+                "Quando passi dal Wi-Fi ai dati mobili, o al contrario, lo spegne e lo riaccende da solo e ti avvisa", restart,
+            ) { restart = !restart; Vpn.restartOnSwitch = restart }
+        }
         update?.let { u -> GoldButton("Aggiorna alla versione ${u.version}", Icons.Rounded.Downloading) { installUpdate(u) } }
-        ActionRow(Icons.Rounded.Refresh, "Cerca aggiornamenti", "Versione installata: $version", ::checkUpdate)
-        ActionRow(Icons.Rounded.Summarize, "Condividi diagnostica", "Stato e log del motore VPN", ::shareLog)
+        ActionRow(Icons.Rounded.Refresh, "Cerca aggiornamenti", "Versione installata: $version", onClick = ::checkUpdate)
+        ActionRow(Icons.Rounded.Summarize, "Condividi diagnostica", "Stato e log del motore VPN", onClick = ::shareLog)
     }
 }
 

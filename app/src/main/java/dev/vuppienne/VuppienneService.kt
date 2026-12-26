@@ -16,21 +16,53 @@ import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import libtailscale.Libtailscale
 
 class VuppienneService : VpnService(), libtailscale.IPNService {
     private val id = UUID.randomUUID().toString()
     private val scope = CoroutineScope(Dispatchers.Main + Job())
     @Volatile private var closed = false
+    private var restart: Job? = null
 
     override fun onCreate() {
         super.onCreate()
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Stato VPN", NotificationManager.IMPORTANCE_LOW)
-        )
+        notificationManager().createNotificationChannel(NotificationChannel(CHANNEL, "Stato VPN", NotificationManager.IMPORTANCE_LOW))
+        notificationManager().createNotificationChannel(NotificationChannel(SWITCH_CHANNEL, "Cambio di rete", NotificationManager.IMPORTANCE_DEFAULT))
         NetworkChangeCallback.listener = { network -> setUnderlyingNetworks(network?.let { arrayOf(it) }) }
+        NetworkChangeCallback.onSwitch = ::networkSwitched
+    }
+
+    /** Wi-Fi to mobile data or back: restarts Tailscale, if it is on and the setting asks for it. */
+    private fun networkSwitched(mobile: Boolean) {
+        if (!Vpn.restartOnSwitch) return
+        restart?.cancel()
+        restart = scope.launch {
+            delay(2_000) // the new network settles; flipping back and forth restarts once
+            if (closed || !Vpn.state.value.tailscaleOn) return@launch
+            val network = if (mobile) "dati mobili" else "Wi-Fi"
+            // once off, it must come back on even if the network changes again
+            withContext(NonCancellable) {
+                notificationManager().cancel(SWITCH_NOTIFICATION) // a leftover one would keep this from alerting
+                notifySwitch("Ora usi: $network", "Riavvio Tailscale…")
+                val ok = runCatching { Vpn.restartTailscale() }.isSuccess
+                if (ok) notifySwitch("Ora usi: $network", "Tailscale riavviato")
+                else notifySwitch("Tailscale non è ripartito", "Tocca per aprire D Net e riaccenderlo")
+            }
+        }
+    }
+
+    private fun notifySwitch(title: String, text: String) {
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        notificationManager().notify(
+            SWITCH_NOTIFICATION,
+            NotificationCompat.Builder(this, SWITCH_CHANNEL).setSmallIcon(R.drawable.ic_notify).setColor(0xFFFFB800.toInt())
+                .setContentTitle(title).setContentText(text).setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true).build(),
+        )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -98,6 +130,7 @@ class VuppienneService : VpnService(), libtailscale.IPNService {
 
     override fun onDestroy() {
         NetworkChangeCallback.listener = null
+        NetworkChangeCallback.onSwitch = null
         close()
         scope.cancel()
         super.onDestroy()
@@ -118,6 +151,8 @@ class VuppienneService : VpnService(), libtailscale.IPNService {
         const val ACTION_STOP = "dev.vuppienne.STOP"
         private const val CHANNEL = "status"
         private const val NOTIFICATION = 1
+        private const val SWITCH_CHANNEL = "switch"
+        private const val SWITCH_NOTIFICATION = 2
     }
 }
 

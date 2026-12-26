@@ -73,6 +73,11 @@ object Vpn {
         runCatching { conf.writeText(Surfshark.conf(key, Surfshark.fastest(exclude.ifEmpty { null }))) }
     }
 
+    /** Turn Tailscale off and on again when the phone moves between Wi-Fi and mobile data. */
+    var restartOnSwitch: Boolean
+        get() = prefs.getBoolean("restartOnSwitch", false)
+        set(v) { prefs.edit().putBoolean("restartOnSwitch", v).apply() }
+
     fun init(app: App) {
         this.app = app
         // NotifyInitialState | NotifyNoNetMap: state changes and login URLs, no network map
@@ -153,6 +158,17 @@ object Vpn {
             refresh()
             val s = state.value
             if (stopWhenIdle && !s.surfshark && !s.tailscaleOn && tailscale != true) stopService(context)
+        }
+    }
+
+    /** Off and on again, as by hand. The service stays up: from the background Android would not let it start again. */
+    suspend fun restartTailscale() = withContext(Dispatchers.IO) {
+        try {
+            wantRunning(false)
+            // unless the user turned everything off meanwhile
+            if (state.value.service) wantRunning(true)
+        } finally {
+            refresh()
         }
     }
 

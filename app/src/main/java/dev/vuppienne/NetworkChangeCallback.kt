@@ -18,6 +18,10 @@ object NetworkChangeCallback {
     @Volatile var defaultNetwork: Network? = null
         private set
     @Volatile var listener: ((Network?) -> Unit)? = null
+    /** The phone moved between Wi-Fi and mobile data; true when it is now on mobile data. */
+    @Volatile var onSwitch: ((Boolean) -> Unit)? = null
+    /** The last of the two in use: kept while offline, so Wi-Fi, nothing, mobile data still counts as a switch. */
+    private var mobile: Boolean? = null
 
     fun monitor(cm: ConnectivityManager) {
         val request = NetworkRequest.Builder()
@@ -47,6 +51,17 @@ object NetworkChangeCallback {
         if (chosen != defaultNetwork) {
             defaultNetwork = chosen
             listener?.invoke(chosen)
+            val caps = networks[chosen]?.caps
+            val now = when {
+                caps == null -> null
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> true
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> false
+                else -> null
+            }
+            if (now != null) {
+                if (mobile == !now) onSwitch?.invoke(now)
+                mobile = now
+            }
         }
         val props = chosen?.let { networks[it]?.props }
         if (chosen != null && props == null) return // wait for its link properties

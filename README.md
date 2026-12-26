@@ -56,6 +56,10 @@ In **Impostazioni e informazioni** **Avvia con Windows** fa partire D Net all'ac
 - Con Surfshark acceso e MagicDNS di Tailscale spento, le richieste DNS vanno ai server DNS di Surfshark, dentro il tunnel.
 - Con MagicDNS acceso i nomi della tailnet funzionano; gli altri nomi Tailscale li chiede a Cloudflare (1.1.1.1) in DNS-over-HTTPS.
 
+### Quando cambi rete
+
+Se passando dal Wi-Fi ai dati mobili (o al contrario) internet si ferma finché non riavvii Tailscale, apri **⋯** e accendi **Riavvia Tailscale al cambio di rete**. D Net lo spegne e lo riaccende da solo, anche in background, e ti avvisa con una notifica. Succede solo se Tailscale era acceso.
+
 ## Installare
 
 Scarica dall'[ultima release](../../releases/latest):
