@@ -32,6 +32,13 @@ static class Vpn
     public static bool HasWireGuard => File.Exists(WireGuardExe);
     public static bool HasConf => File.Exists(ConfPath);
 
+    /// D Vision reads it: it tells that D Net is on this PC, and what its "Apri D Net" button opens.
+    public static void SaveAppPath()
+    {
+        try { Directory.CreateDirectory(Dir); File.WriteAllText(Path.Combine(Dir, "app-path.txt"), Environment.ProcessPath); }
+        catch (IOException) { /* written again at the next start */ }
+    }
+
     static async Task<(int Code, string Output)> Run(string exe, string args)
     {
         var p = Process.Start(new ProcessStartInfo(exe, args)
@@ -85,10 +92,10 @@ static class Vpn
     }
 
     /// A .conf from Surfshark (its servers are *.surfshark.com) or, anything else, from Proton VPN; it becomes the one in use.
-    public static void Import(string source)
+    /// fastestExclude, for Surfshark only: turns on the fastest server mode (see FastestExclude).
+    public static void Import(string text, IEnumerable<string>? fastestExclude = null)
     {
-        var text = File.ReadAllText(source);
-        if (Regex.IsMatch(text, @"^\s*Endpoint\s*=\s*[^:\s]+\.surfshark\.com", RegexOptions.Multiline | RegexOptions.IgnoreCase)) { SaveSurfshark(text); return; }
+        if (Regex.IsMatch(text, @"^\s*Endpoint\s*=\s*[^:\s]+\.surfshark\.com", RegexOptions.Multiline | RegexOptions.IgnoreCase)) { SaveSurfshark(text, fastestExclude); return; }
         Check(text);
         File.WriteAllText(ProtonPath, SplitDefaultRoute(text));
         UseProton(true); // the fastest choice is Surfshark's: kept for when it is back in use
@@ -116,7 +123,7 @@ static class Vpn
         if (fastestExclude != null) File.WriteAllLines(FastestPath, fastestExclude); else File.Delete(FastestPath);
     }
 
-    public record Server(string Country, string Location, string Host, string PublicKey, int Load = 0)
+    public record Server(string Country, string Code, string Location, string Host, string PublicKey, int Load = 0)
     {
         public override string ToString() => $"{Country} · {Location}";
     }
@@ -157,11 +164,18 @@ static class Vpn
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         using var json = JsonDocument.Parse(await http.GetStringAsync("https://api.surfshark.com/v4/server/clusters/generic"));
         servers = json.RootElement.EnumerateArray()
-            .Select(e => new Server(Str(e, "country"), Str(e, "location"), Str(e, "connectionName"), Str(e, "pubKey"),
+            .Select(e => new Server(Str(e, "country"), Str(e, "countryCode"), Str(e, "location"), Str(e, "connectionName"), Str(e, "pubKey"),
                 e.TryGetProperty("load", out var l) && l.ValueKind == JsonValueKind.Number ? l.GetInt32() : 0))
             .Where(s => s.Host != "" && s.PublicKey != "")
             .OrderBy(s => s.Country).ThenBy(s => s.Location).ToList();
         return servers;
+    }
+
+    /// The phone writes excluded countries as codes ("IT,FR"), Windows keeps their names.
+    public static async Task<List<string>> CountryNames(string? codes)
+    {
+        var wanted = (codes ?? "").ToUpperInvariant().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return wanted.Length == 0 ? [] : (await Servers()).Where(s => wanted.Contains(s.Code.ToUpperInvariant())).Select(s => s.Country).Distinct().ToList();
     }
 
     static string Str(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";

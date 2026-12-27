@@ -116,8 +116,8 @@ class VuppienneService : VpnService(), libtailscale.IPNService {
     override fun close() {
         if (closed) return
         closed = true
-        thread { Libtailscale.serviceDisconnect(this) }
         Vpn.onServiceGone()
+        thread { Libtailscale.serviceDisconnect(this) }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

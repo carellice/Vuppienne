@@ -32,7 +32,7 @@ La notifica mostra lo stato e ha il tasto **Spegni**.
 
 Su Android il telefono diventa un nuovo dispositivo della tua tailnet: l'app Tailscale ufficiale non serve più (tienila spenta).
 
-**Windows.** D Net comanda l'app Tailscale ufficiale (`tailscale up` / `down`) e un tunnel di WireGuard per Windows con la configurazione Surfshark (chiave privata + server, oppure file `.conf`). Su Windows le due VPN possono stare accese insieme anche separate. Per Surfshark premi **Chiave e server**: incolla la chiave e accendi **⚡ Il più veloce** (puoi escludere uno o più paesi, con la ricerca), oppure scegli un server fisso.
+**Windows.** D Net comanda l'app Tailscale ufficiale (`tailscale up` / `down`) e un tunnel di WireGuard per Windows con la configurazione Surfshark (chiave privata + server, oppure file `.conf`). Su Windows le due VPN possono stare accese insieme anche separate. Per Surfshark premi **Chiave e server**: incolla la chiave e accendi **⚡ Il più veloce** (puoi escludere uno o più paesi, con la ricerca), oppure scegli un server fisso. Con **Dal telefono** inquadri un codice QR con il telefono, sulla stessa rete Wi-Fi, e configuri da lì Surfshark e Proton VPN, come sulla TV.
 
 In **Impostazioni e informazioni** **Avvia con Windows** fa partire D Net all'accesso, senza la richiesta dei permessi; con **Nascosto nell'area di notifica** parte solo con l'icona vicino all'orologio, senza aprire la finestra.
 
@@ -43,13 +43,17 @@ In **Impostazioni e informazioni** **Avvia con Windows** fa partire D Net all'ac
    - **con la chiave:** incolla la chiave privata e scegli il server dall'elenco (l'elenco arriva da Surfshark, cerchi per paese o città);
      oppure scegli **⚡ Il più veloce** in alto: a ogni accensione D Net prende il server che risponde prima (saltando quelli troppo carichi), e puoi escludere uno o più paesi;
    - **con il file:** scarica dal sito il file `.conf` del server e sceglilo;
-   - **dal telefono** (comodo sulla TV): apri **Dal telefono**, inquadra il codice QR con il telefono, sulla stessa rete Wi-Fi, e dalla pagina che si apre incolla la chiave e scegli il server, oppure invia il file.
-   - **copia dal telefono** (sulla TV): se D Net è già configurato sul telefono, inquadra il codice QR e nella pagina tocca **Copia dal telefono**: D Net sul telefono chiede conferma e manda alla TV la stessa configurazione Surfshark. Tailscale invece si attiva sulla TV con il suo accesso.
+   - **dal telefono** (comodo sulla TV e sul PC): apri **Dal telefono**, inquadra il codice QR con il telefono, sulla stessa rete Wi-Fi, e dalla pagina che si apre incolla la chiave e scegli il server, oppure invia il file.
+   - **copia dal telefono** (sulla TV e sul PC, da un telefono Android): se D Net è già configurato sul telefono, inquadra il codice QR e nella pagina tocca **Copia dal telefono**: D Net sul telefono chiede conferma e manda la stessa configurazione, Surfshark e Proton VPN insieme se le hai tutte e due. Il telefono deve avere la 0.19.0 o più recente. Tailscale invece si attiva sulla TV o sul PC con il suo accesso.
 
    Per cambiare paese basta toccare **Cambia server** e scegliere un altro server: la chiave resta.
 
-   **Proton VPN** al posto di Surfshark: su [account.protonvpn.com](https://account.protonvpn.com) apri **Download → Configurazioni WireGuard**, scegli il server e scarica il file `.conf`; in D Net apri la scheda **Proton VPN** e scegli il file (o invialo **dal telefono**). Proton non ha un elenco pubblico dei server, quindi per cambiare paese importi un altro file. Con Proton Plus non scegliere i server con `FREE` nel nome (come `NL-FREE#160`): sono quelli gratuiti, più lenti; se il file è di uno di questi, D Net lo scrive accanto al paese. Surfshark e Proton restano salvati entrambi: **Usa Proton VPN** / **Passa a…** (su Windows) cambia quello in uso. Su Windows importa il file con **.conf**.
+   **Proton VPN** al posto di Surfshark: su [account.protonvpn.com](https://account.protonvpn.com) apri **Download → Configurazioni WireGuard**, scegli il server e scarica il file `.conf`; in D Net apri la scheda **Proton VPN** e scegli il file (o invialo **dal telefono**). Proton non ha un elenco pubblico dei server, quindi per cambiare paese importi un altro file. Con Proton Plus non scegliere i server con `FREE` nel nome (come `NL-FREE#160`): sono quelli gratuiti, più lenti; se il file è di uno di questi, D Net lo scrive accanto al paese. Surfshark e Proton restano salvati entrambi: **Usa Proton VPN** / **Passa a…** (su Windows) cambia quello in uso. Su Windows importa il file con **.conf** o **dal telefono**.
 3. Premi il pulsante grande.
+
+### D Vision "Solo con VPN"
+
+D Net dice a [D Vision](https://github.com/carellice/IPTVISION), sullo stesso dispositivo, se la VPN per internet (Surfshark o Proton) è accesa. In D Vision, **Impostazioni → Opzioni → Solo con VPN** la blocca del tutto quando è spenta. Tailscale da solo non conta.
 
 ### DNS
 

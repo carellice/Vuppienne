@@ -12,17 +12,23 @@ import kotlin.concurrent.thread
  * the phone opens the shown address and sends the Surfshark or Proton VPN .conf.
  * Runs only while the import dialog is open; the random path is the password.
  */
-class ConfReceiver(private val onConf: (String, String?) -> Unit) {
-    /** The posted form: a whole .conf, or a private key and a server from the list (or the fastest, see Vpn.fastest). */
-    private fun confFrom(form: Map<String, String>): Pair<String, String?>? {
-        form["conf"]?.takeIf { it.isNotBlank() }?.let { return it to null }
+class ConfReceiver(private val onConf: (Setup) -> Unit) {
+    /** A config to use; [fastest] as in Vpn.fastest; [other] is the one kept aside (Proton with Surfshark in use, or the reverse). */
+    class Setup(val conf: String, val fastest: String? = null, val other: String? = null)
+
+    /**
+     * The posted form: a whole .conf (from "Copia dal telefono" also the fastest mode and the other saved VPN),
+     * or a private key and a server from the list (or the fastest).
+     */
+    private fun setupFrom(form: Map<String, String>): Setup? {
+        form["conf"]?.takeIf { it.isNotBlank() }?.let { return Setup(it, form["fastest"], form["other"]) }
         val key = form["key"]?.takeIf { it.isNotBlank() } ?: return null
         if (form["server"] == FASTEST) {
             val exclude = form["exclude"].orEmpty()
-            return runCatching { Surfshark.conf(key, Surfshark.fastest(exclude.ifEmpty { null })) to exclude }.getOrNull()
+            return runCatching { Setup(Surfshark.conf(key, Surfshark.fastest(exclude.ifEmpty { null })), exclude) }.getOrNull()
         }
         val server = Surfshark.servers.firstOrNull { it.host == form["server"] } ?: return null
-        return Surfshark.conf(key, server) to null
+        return Setup(Surfshark.conf(key, server))
     }
 
     private val server = ServerSocket(0)
@@ -54,10 +60,10 @@ class ConfReceiver(private val onConf: (String, String?) -> Unit) {
                 val form = String(body).split("&").groupBy(
                     { URLDecoder.decode(it.substringBefore("="), "UTF-8") }, { URLDecoder.decode(it.substringAfter("=", ""), "UTF-8") },
                 ).mapValues { it.value.joinToString(",") }
-                val conf = confFrom(form)
-                if (conf == null) "200 OK" to PAGE.replace("{{body}}", "<p>Manca qualcosa: incolla la chiave e scegli il server, oppure il file .conf.</p>" + form(url.orEmpty()))
+                val setup = setupFrom(form)
+                if (setup == null) "200 OK" to PAGE.replace("{{body}}", "<p>Manca qualcosa: incolla la chiave e scegli il server, oppure il file .conf.</p>" + form(url.orEmpty()))
                 else {
-                    onConf(conf.first, conf.second)
+                    onConf(setup)
                     "200 OK" to PAGE.replace("{{body}}", "<p>Inviato. Controlla lo schermo di D Net.</p>")
                 }
             }
@@ -93,7 +99,7 @@ class ConfReceiver(private val onConf: (String, String?) -> Unit) {
         private fun html(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;")
 
         private fun form(url: String): String {
-            // Chrome opens Vuppienne on the phone, which asks before sending its Surfshark setup back to this page
+            // Chrome opens D Net on the phone, which asks before sending its setup back to this page
             val copy = "intent://send?to=${java.net.URLEncoder.encode(url, "UTF-8")}#Intent;scheme=vuppienne;package=dev.vuppienne;end"
             val phone = """<h2>Usa i dati di questo telefono</h2>
 <p>Se su questo telefono hai già configurato D Net, la TV prende la stessa configurazione Surfshark o Proton VPN.</p>

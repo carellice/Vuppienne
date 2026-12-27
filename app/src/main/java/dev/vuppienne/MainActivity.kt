@@ -71,6 +71,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.Hub
@@ -100,6 +101,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -160,8 +162,10 @@ class MainActivity : ComponentActivity() {
     /** The internet VPN in use: "Surfshark" or "Proton VPN". */
     private var vpnName by mutableStateOf("Surfshark")
     private var update by mutableStateOf<Updater.Release?>(null)
-    /** The TV page to send this phone's setup to, from the TV's QR code. */
+    /** The TV's or PC's page to send this phone's setup to, from its QR code. */
     private var sendTo by mutableStateOf<String?>(null)
+    /** [sendTo] is D Net on a Windows PC, not on a TV. */
+    private var sendToPc by mutableStateOf(false)
     private val isTv by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
 
     private var consent: CompletableDeferred<Boolean>? = null
@@ -193,13 +197,14 @@ class MainActivity : ComponentActivity() {
 
     private val version get() = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
 
-    /** vuppienne://send?to=http://<tv>:<port>/<token>: only a TV page on the home network. */
+    /** vuppienne://send?to=http://<tv>:<port>/<token> (&pc=1 from Windows): only a page on the home network. */
     private fun openLink(intent: Intent?) {
         val data = intent?.data?.takeIf { it.scheme == "vuppienne" && it.host == "send" } ?: return
         val to = data.getQueryParameter("to")?.let(Uri::parse)
         val host = to?.host?.takeIf { to.scheme == "http" && Regex("""\d+\.\d+\.\d+\.\d+""").matches(it) }
         sendTo = if (host != null && java.net.InetAddress.getByName(host).isSiteLocalAddress) data.getQueryParameter("to") else null
-        if (sendTo == null) message = "Codice non valido: deve venire da D Net sulla TV, nella stessa rete"
+        sendToPc = data.getQueryParameter("pc") != null
+        if (sendTo == null) message = "Codice non valido: deve venire da D Net sulla TV o sul PC, nella stessa rete"
     }
 
     /** Reads the saved internet VPN again, after a change. */
@@ -209,10 +214,12 @@ class MainActivity : ComponentActivity() {
         vpnName = Vpn.name
     }
 
-    /** Sends this phone's Surfshark or Proton setup to the TV's page (the same form the manual setup uses). */
-    private fun sendToTv(url: String) = work {
+    /** Sends this phone's setup to the TV's or PC's page (the same form the manual setup uses): the VPN in use, and the other one if saved. */
+    private fun sendSetup(url: String) = work {
         val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val body = "conf=" + java.net.URLEncoder.encode(Vpn.conf.readText(), "UTF-8")
+            val other = (if (Vpn.proton) Vpn.surfsharkConf else Vpn.protonConf).takeIf { it.exists() }?.readText()
+            val body = listOf("conf" to Vpn.conf.readText(), "fastest" to Vpn.fastest, "other" to other)
+                .filter { it.second != null }.joinToString("&") { (k, v) -> "$k=" + java.net.URLEncoder.encode(v, "UTF-8") }
             val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
             conn.connectTimeout = 10_000
             conn.readTimeout = 15_000
@@ -223,7 +230,7 @@ class MainActivity : ComponentActivity() {
             conn.inputStream.bufferedReader().use { it.readText() }.contains("Inviato")
         }
         sendTo = null
-        message = if (ok) "Configurazione inviata alla TV" else "La TV non ha accettato la configurazione"
+        message = if (ok) "Configurazione inviata " + (if (sendToPc) "al PC" else "alla TV") else "La configurazione non è stata accettata"
     }
 
     private fun installUpdate(release: Updater.Release) = work {
@@ -306,11 +313,17 @@ class MainActivity : ComponentActivity() {
         Vpn.login(this)
     }
 
-    private fun save(text: String, fastest: String? = null) = work {
-        Vpn.saveConf(text, fastest)
-        loadConf()
-        importing = false
-        message = "Configurazione $vpnName salvata"
+    private fun save(text: String, fastest: String? = null, other: String? = null) {
+        lifecycleScope.launch {
+            // sent from the phone while the VPN is still turning on: it waits, instead of being lost
+            snapshotFlow { busy }.first { !it }
+            work {
+                Vpn.saveConf(text, fastest, other)
+                loadConf()
+                importing = false
+                message = "Configurazione $vpnName salvata"
+            }
+        }
     }
 
     /** This app's own log (the VPN engine writes there), to send when something does not work. */
@@ -384,7 +397,7 @@ class MainActivity : ComponentActivity() {
                 }
                 Sheet(showLogin, "Accedi a Tailscale", Icons.Rounded.Hub, onClose = { showLogin = false }) { LoginContent(s) }
                 Sheet(importing, "VPN per internet", Icons.Rounded.Shield, onClose = { importing = false }) { ImportContent() }
-                Sheet(sendTo != null, "Copia sulla TV", Icons.Rounded.Tv, onClose = { sendTo = null }) { sendShown.value?.let { SendContent(it) } }
+                Sheet(sendTo != null, if (sendToPc) "Copia sul PC" else "Copia sulla TV", if (sendToPc) Icons.Rounded.Computer else Icons.Rounded.Tv, onClose = { sendTo = null }) { sendShown.value?.let { SendContent(it) } }
                 Sheet(showMore, "Info e strumenti", Icons.Rounded.Tune, onClose = { showMore = false }) { MoreContent() }
                 Toast(Modifier.align(Alignment.BottomCenter))
             }
@@ -873,7 +886,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun ColumnScope.ImportContent() {
-        val receiver = remember { runCatching { ConfReceiver { text, fastest -> runOnUiThread { save(text, fastest) } } }.getOrNull() }
+        val receiver = remember { runCatching { ConfReceiver { runOnUiThread { save(it.conf, it.fastest, it.other) } } }.getOrNull() }
         DisposableEffect(Unit) { onDispose { receiver?.close() } }
         val saved = remember { runCatching { Vpn.surfsharkConf.readText() }.getOrNull() }
         var key by remember { mutableStateOf(Surfshark.keyOf(saved) ?: "") }
@@ -1037,11 +1050,13 @@ class MainActivity : ComponentActivity() {
         if (!hasConf) {
             Hint("Su questo telefono né Surfshark né Proton VPN sono ancora configurati.")
         } else {
+            val both = Vpn.surfsharkConf.exists() && Vpn.protonConf.exists()
             Hint(
-                "La TV (${Uri.parse(url).host}) prende la configurazione $vpnName di questo telefono. " +
-                    "Tailscale invece si attiva sulla TV con il suo accesso.",
+                (if (sendToPc) "Il PC" else "La TV") + " (${Uri.parse(url).host}) prende la configurazione " +
+                    (if (both) "Surfshark e Proton VPN" else vpnName) + " di questo telefono. " +
+                    "Tailscale invece si attiva " + (if (sendToPc) "sul PC" else "sulla TV") + " con il suo accesso.",
             )
-            GoldButton("Invia alla TV", Icons.Rounded.Tv) { sendToTv(url) }
+            GoldButton(if (sendToPc) "Invia al PC" else "Invia alla TV", if (sendToPc) Icons.Rounded.Computer else Icons.Rounded.Tv) { sendSetup(url) }
         }
     }
 

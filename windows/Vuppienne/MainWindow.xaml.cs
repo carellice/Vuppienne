@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
@@ -160,7 +161,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    void ShowWindow() { AppWindow.Show(); Activate(); }
+    public void ShowWindow() { AppWindow.Show(); Activate(); }
 
     async Task Refresh()
     {
@@ -310,17 +311,10 @@ public sealed partial class MainWindow : Window
         }
         fastest.Toggled += (_, _) => Show();
         Show();
-        var dialog = new ContentDialog
-        {
-            XamlRoot = Content.XamlRoot,
-            Title = "Surfshark con la chiave",
-            PrimaryButtonText = "Salva",
-            CloseButtonText = "Annulla",
-            DefaultButton = ContentDialogButton.Primary,
-            Background = Themed("BgElevated"),
-            BorderBrush = Themed("LineStrong"),
-            CornerRadius = new(26),
-            Content = new StackPanel
+        var dialog = Dialog("Surfshark con la chiave", "Annulla");
+        dialog.PrimaryButtonText = "Salva";
+        dialog.DefaultButton = ContentDialogButton.Primary;
+        dialog.Content = new StackPanel
             {
                 Spacing = 14,
                 Children =
@@ -332,9 +326,7 @@ public sealed partial class MainWindow : Window
                     search,
                     exclude,
                 },
-            },
-        };
-        foreach (var (name, value) in (ResourceDictionary)Application.Current.Resources["DialogResources"]) dialog.Resources[name] = value;
+            };
         _ = LoadServers();
         async Task LoadServers()
         {
@@ -353,21 +345,45 @@ public sealed partial class MainWindow : Window
                 list.PlaceholderText = "Elenco server non disponibile: usa il file .conf";
             }
         }
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-        busy = true;
-        Render();
-        try
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            await Save(() => SaveKey(key.Text, list.SelectedItem as Vpn.Server, fastest.IsOn ? excluded.ToList() : null));
+    }
+
+    ContentDialog Dialog(string title, string close)
+    {
+        var dialog = new ContentDialog
         {
-            if (fastest.IsOn)
-            {
-                Vpn.ManualConf(key.Text, new Vpn.Server("", "", "", "")); // checks the key before measuring
-                if (surfshark) await Vpn.SetSurfshark(false); // measured outside the tunnel
-                var skip = excluded.ToList();
-                Vpn.SaveSurfshark(Vpn.ManualConf(key.Text, await Vpn.Fastest(skip)), skip);
-            }
-            else if (list.SelectedItem is Vpn.Server server) Vpn.SaveSurfshark(Vpn.ManualConf(key.Text, server));
-            else throw new Exception("Scegli un server.");
+            XamlRoot = Content.XamlRoot,
+            Title = title,
+            CloseButtonText = close,
+            Background = Themed("BgElevated"),
+            BorderBrush = Themed("LineStrong"),
+            CornerRadius = new(26),
+        };
+        foreach (var (name, value) in (ResourceDictionary)Application.Current.Resources["DialogResources"]) dialog.Resources[name] = value;
+        return dialog;
+    }
+
+    /// Surfshark from its private key, on that server or, with a list of excluded countries, on the fastest one.
+    async Task SaveKey(string key, Vpn.Server? server, List<string>? fastestExclude)
+    {
+        if (fastestExclude != null)
+        {
+            Vpn.ManualConf(key, new Vpn.Server("", "", "", "", "")); // checks the key before measuring
+            if (surfshark) await Vpn.SetSurfshark(false); // measured outside the tunnel
+            Vpn.SaveSurfshark(Vpn.ManualConf(key, await Vpn.Fastest(fastestExclude)), fastestExclude);
         }
+        else if (server != null) Vpn.SaveSurfshark(Vpn.ManualConf(key, server));
+        else throw new Exception("Scegli un server.");
+    }
+
+    /// Saves a new configuration and, if the VPN was on, turns it back on with it.
+    async Task Save(Func<Task> save)
+    {
+        busy = true;
+        Error.IsOpen = false;
+        Render();
+        try { await save(); }
         catch (Exception ex)
         {
             Error.Title = "Configurazione non salvata";
@@ -384,16 +400,64 @@ public sealed partial class MainWindow : Window
     async void Import_Click(object sender, RoutedEventArgs e)
     {
         var file = Native.OpenFile(hWnd, "Configurazione WireGuard (*.conf)\0*.conf\0");
-        if (file is null) return;
-        try { Vpn.Import(file); }
-        catch (Exception ex)
+        if (file != null) await Save(async () => Vpn.Import(await File.ReadAllTextAsync(file)));
+    }
+
+    /// As on Android TV: the phone scans a QR code and sends its own setup, a key or a .conf.
+    async void Phone_Click(object sender, RoutedEventArgs e)
+    {
+        if (busy) return;
+        busy = true;
+        Render();
+        List<Vpn.Server> servers;
+        try { servers = await Vpn.Servers(); } catch (Exception) { servers = []; /* the page then asks only for the .conf */ }
+        NameValueCollection? form = null;
+        var dialog = Dialog("Dal telefono", "Chiudi");
+        ConfReceiver receiver;
+        try { receiver = await Task.Run(() => new ConfReceiver(servers, f => DispatcherQueue.TryEnqueue(() => { form = f; dialog.Hide(); }))); }
+        catch (Exception ex) { await Save(() => throw ex); return; }
+        busy = false;
+        Render();
+        var text = new TextBlock
         {
-            Error.Title = "Configurazione non valida";
-            Error.Message = ex.Message;
-            Error.IsOpen = true;
-            return;
+            Text = receiver.Url == null ? "Collega il PC alla rete di casa e riprova."
+                : "Inquadra il codice con il telefono, sulla stessa rete Wi-Fi. Puoi copiare la configurazione di D Net dal telefono, oppure inserire la chiave o inviare il file da lì.",
+            TextWrapping = TextWrapping.Wrap,
+        };
+        var panel = new StackPanel { Spacing = 14, Children = { text } };
+        if (receiver.Url is string url)
+        {
+            panel.Children.Add(new Border
+            {
+                Background = Brush(Colors.White), BorderBrush = Themed("Gold"), BorderThickness = new(3), CornerRadius = new(22), Padding = new(12), HorizontalAlignment = HorizontalAlignment.Center,
+                Child = new Image { Source = await Qr(url), Width = 220, Height = 220 },
+            });
+            panel.Children.Add(new TextBlock { Text = url, Style = (Style)Application.Current.Resources["Secondary"], HorizontalAlignment = HorizontalAlignment.Center, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
         }
-        if (surfshark) await Apply(null, true); else Render();
+        dialog.Content = panel;
+        await dialog.ShowAsync();
+        await Task.Run(receiver.Dispose);
+        if (form == null) return;
+        await Save(async () =>
+        {
+            if (form["conf"] is { Length: > 0 } conf)
+            {
+                var fastest = form["fastest"] is string codes ? await Vpn.CountryNames(codes) : null;
+                // the phone sends both saved VPNs; the last one imported is the one in use
+                if (form["other"] is { Length: > 0 } other) Vpn.Import(other, fastest);
+                Vpn.Import(conf, fastest);
+            }
+            else await SaveKey(form["key"]!, servers.FirstOrDefault(s => s.Host == form["server"]), form["server"] == ConfReceiver.Fastest ? await Vpn.CountryNames(form["exclude"]) : null);
+        });
+    }
+
+    static async Task<Microsoft.UI.Xaml.Media.Imaging.BitmapImage> Qr(string text)
+    {
+        using var data = QRCoder.QRCodeGenerator.GenerateQrCode(text, QRCoder.QRCodeGenerator.ECCLevel.M);
+        using var png = new MemoryStream(new QRCoder.PngByteQRCode(data).GetGraphic(8, drawQuietZones: false));
+        var image = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+        await image.SetSourceAsync(png.AsRandomAccessStream());
+        return image;
     }
 
     /// Back to the other saved config: Surfshark or Proton VPN.

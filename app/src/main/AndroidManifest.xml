@@ -25,6 +25,7 @@
         </intent>
     </queries>
 
+    <!-- cleartext: "Copia dal telefono" posts to the TV's or PC's page on the home network, which cannot have https -->
     <application
         android:name=".App"
         android:label="D Net"
@@ -32,6 +33,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:banner="@drawable/tv_banner"
         android:allowBackup="false"
+        android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
             android:name=".MainActivity"
@@ -43,7 +45,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
-            <!-- the TV's page opens this on the phone to copy the phone's setup to the TV -->
+            <!-- the TV's or PC's page opens this on the phone to copy the phone's setup there -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -59,6 +61,12 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/files" />
         </provider>
+
+        <!-- read-only, for D Vision's "Solo con VPN": is the internet VPN on? -->
+        <provider
+            android:name=".StatusProvider"
+            android:authorities="${applicationId}.status"
+            android:exported="true" />
 
         <service
             android:name=".VuppienneService"

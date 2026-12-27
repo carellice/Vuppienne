@@ -195,6 +195,7 @@
                         <Grid>
                             <Border Style="{StaticResource Pill}" HorizontalAlignment="Left"><TextBlock Text="Internet" Style="{StaticResource PillText}" /></Border>
                             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                <Button Content="Dal telefono" Style="{StaticResource GhostButton}" Click="Phone_Click" ToolTipService.ToolTip="Configura Surfshark o Proton VPN dal telefono con un codice QR" />
                                 <Button Content="Chiave e server" Style="{StaticResource GhostButton}" Click="Manual_Click" />
                                 <Button x:Name="ImportButton" Content=".conf" Style="{StaticResource GhostButton}" Click="Import_Click" ToolTipService.ToolTip="Importa file .conf di Surfshark o Proton VPN" />
                             </StackPanel>
@@ -221,6 +222,9 @@
                         </Grid>
                         <CheckBox x:Name="StartupTray" Content="Nascosto nell'area di notifica, senza aprire la finestra" IsEnabled="False" Click="Startup_Changed" />
                         <Rectangle Height="1" Fill="{StaticResource Line}" />
+                        <TextBlock Style="{StaticResource Secondary}">
+                            Dal telefono: premi «Dal telefono» e inquadra il codice QR con il telefono, sulla stessa rete Wi-Fi. Se D Net è già configurato sul telefono, «Copia dal telefono» manda qui le stesse Surfshark e Proton VPN; altrimenti incolla la chiave o scegli il file .conf da lì.
+                        </TextBlock>
                         <TextBlock Style="{StaticResource Secondary}">
                             Surfshark: dal sito Surfshark apri VPN → Configurazione manuale → WireGuard e genera una coppia di chiavi. Inserisci la chiave privata con «Chiave e server» e scegli il server, oppure scarica il file .conf e importalo.
                         </TextBlock>

@@ -4,9 +4,13 @@ import android.content.Context
 import android.content.Intent
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import libtailscale.Libtailscale
@@ -80,6 +84,9 @@ object Vpn {
 
     fun init(app: App) {
         this.app = app
+        CoroutineScope(Dispatchers.Default).launch {
+            state.map { it.surfshark }.distinctUntilChanged().collect { app.contentResolver.notifyChange(StatusProvider.URI, null) }
+        }
         // NotifyInitialState | NotifyNoNetMap: state changes and login URLs, no network map
         app.engine.watchNotifications((1L shl 1) or (1L shl 13)) { bytes ->
             val notify = JSONObject(String(bytes))
@@ -140,8 +147,10 @@ object Vpn {
     fun onServiceGone() = state.update { it.copy(service = false, surfshark = false) }
 
     private fun surfshark(on: Boolean) {
+        // going off is said first: who relies on the VPN (D Vision) must stop before traffic goes out in the clear
+        if (!on) state.update { it.copy(surfshark = false) }
         Libtailscale.setSurfshark(if (on) conf.readText() else "")
-        state.update { it.copy(surfshark = on) }
+        if (on) state.update { it.copy(surfshark = true) }
     }
 
     /** Turns each VPN on, off, or leaves it (null). */
@@ -186,12 +195,17 @@ object Vpn {
     }
 
     /** Saves a Surfshark or Proton VPN WireGuard config after checking it, and makes it the one in use. */
-    suspend fun saveConf(text: String, fastest: String? = null) = withContext(Dispatchers.IO) {
+    /** [other] is the configuration of the VPN not in use, copied together with this one from another device. */
+    suspend fun saveConf(text: String, fastest: String? = null, other: String? = null) = withContext(Dispatchers.IO) {
         Libtailscale.checkSurfshark(text)
+        if (other != null) {
+            Libtailscale.checkSurfshark(other)
+            (if (isProton(other)) protonConf else surfsharkConf).writeText(other)
+        }
         val proton = isProton(text)
         (if (proton) protonConf else surfsharkConf).writeText(text)
         prefs.edit().putBoolean("proton", proton).apply()
-        if (!proton) this@Vpn.fastest = fastest // the fastest choice is Surfshark's, kept while Proton is in use
+        if (!proton || other != null) this@Vpn.fastest = fastest // the fastest choice is Surfshark's, kept while Proton is in use
         if (state.value.surfshark) surfshark(true) // reload with the new server
     }
 
