@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -63,11 +64,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -99,6 +104,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -114,6 +120,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
@@ -139,6 +146,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.lifecycleScope
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
@@ -156,11 +164,14 @@ class MainActivity : ComponentActivity() {
     private var importing by mutableStateOf(false)
     private var showLogin by mutableStateOf(false)
     private var showMore by mutableStateOf(false)
+    private var showApps by mutableStateOf(false)
     private var hasConf by mutableStateOf(false)
     /** Country of the saved server, e.g. "🇮🇹 Italia". */
     private var country by mutableStateOf<String?>(null)
     /** The internet VPN in use: "Surfshark" or "Proton VPN". */
     private var vpnName by mutableStateOf("Surfshark")
+    /** What goes around the VPN by the user's choice, for the traffic card; null when every app uses it. */
+    private var directApps by mutableStateOf<String?>(null)
     private var update by mutableStateOf<Updater.Release?>(null)
     /** The TV's or PC's page to send this phone's setup to, from its QR code. */
     private var sendTo by mutableStateOf<String?>(null)
@@ -207,11 +218,12 @@ class MainActivity : ComponentActivity() {
         if (sendTo == null) message = "Codice non valido: deve venire da D Net sulla TV o sul PC, nella stessa rete"
     }
 
-    /** Reads the saved internet VPN again, after a change. */
+    /** Reads the saved choices again, after a change. */
     private fun loadConf() {
         hasConf = Vpn.conf.exists()
         country = Vpn.country()
         vpnName = Vpn.name
+        directApps = if (Vpn.apps.isEmpty()) null else if (Vpn.onlyApps) "Altre app" else "App escluse"
     }
 
     /** Sends this phone's setup to the TV's or PC's page (the same form the manual setup uses): the VPN in use, and the other one if saved. */
@@ -352,7 +364,7 @@ class MainActivity : ComponentActivity() {
         // the sheet keeps its address while it slides away
         val sendShown = remember { mutableStateOf<String?>(null) }
         if (sendTo != null) sendShown.value = sendTo
-        val sheetOpen = showLogin || importing || sendTo != null || showMore
+        val sheetOpen = showLogin || importing || sendTo != null || showMore || showApps
 
         Surface(Modifier.fillMaxSize(), color = DF.Bg) {
             Box(Modifier.fillMaxSize()) {
@@ -399,6 +411,7 @@ class MainActivity : ComponentActivity() {
                 Sheet(importing, "VPN per internet", Icons.Rounded.Shield, onClose = { importing = false }) { ImportContent() }
                 Sheet(sendTo != null, if (sendToPc) "Copia sul PC" else "Copia sulla TV", if (sendToPc) Icons.Rounded.Computer else Icons.Rounded.Tv, onClose = { sendTo = null }) { sendShown.value?.let { SendContent(it) } }
                 Sheet(showMore, "Info e strumenti", Icons.Rounded.Tune, onClose = { showMore = false }) { MoreContent() }
+                Sheet(showApps, "App e VPN", Icons.Rounded.Apps, onClose = { showApps = false }) { AppsContent() }
                 Toast(Modifier.align(Alignment.BottomCenter))
             }
         }
@@ -611,6 +624,7 @@ class MainActivity : ComponentActivity() {
             Lane("Tailnet", if (s.tailscaleOn) "Tailscale" else "Spenta", s.tailscaleOn)
             Lane("Internet", if (s.surfshark) vpnName else "Diretto", s.surfshark)
             Lane("Rete di casa", "Diretta", false)
+            directApps?.let { Lane(it, "Dirette", false) }
         }
     }
 
@@ -1066,6 +1080,7 @@ class MainActivity : ComponentActivity() {
             "Tailscale e $vpnName girano insieme dentro un'unica VPN: la tailnet passa da Tailscale, " +
                 "tutto il resto da $vpnName. La rete di casa resta raggiungibile.",
         )
+        ActionRow(Icons.Rounded.Apps, "App e VPN", appsText()) { showMore = false; showApps = true }
         // a TV has no mobile data to switch to
         if (!isTv) {
             var restart by remember { mutableStateOf(Vpn.restartOnSwitch) }
@@ -1077,6 +1092,95 @@ class MainActivity : ComponentActivity() {
         update?.let { u -> GoldButton("Aggiorna alla versione ${u.version}", Icons.Rounded.Downloading) { installUpdate(u) } }
         ActionRow(Icons.Rounded.Refresh, "Cerca aggiornamenti", "Versione installata: $version", onClick = ::checkUpdate)
         ActionRow(Icons.Rounded.Summarize, "Condividi diagnostica", "Stato e log del motore VPN", onClick = ::shareLog)
+    }
+
+    private fun appsText(): String {
+        val n = Vpn.apps.size
+        return when {
+            n == 0 -> "Tutte le app usano la VPN"
+            Vpn.onlyApps -> if (n == 1) "Solo un'app usa la VPN" else "Solo $n app usano la VPN"
+            else -> if (n == 1) "Un'app resta fuori dalla VPN" else "$n app restano fuori dalla VPN"
+        }
+    }
+
+    private class Choice(val pkg: String, val label: String)
+
+    /** The installed apps with an icon on the phone or TV, the chosen ones first. */
+    private fun installedApps(): List<Choice> =
+        listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_LEANBACK_LAUNCHER)
+            .flatMap { packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(it), 0) }
+            .map { it.activityInfo.applicationInfo }
+            .distinctBy { it.packageName }.filter { it.packageName != packageName }
+            .map { Choice(it.packageName, it.loadLabel(packageManager).toString()) }
+            .sortedWith(compareBy({ it.pkg !in Vpn.apps }, { it.label.lowercase() }))
+
+    @Composable
+    private fun ColumnScope.AppsContent() {
+        var apps by remember { mutableStateOf<List<Choice>?>(null) }
+        var only by remember { mutableStateOf(Vpn.onlyApps) }
+        var chosen by remember { mutableStateOf(Vpn.apps) }
+        var query by remember { mutableStateOf("") }
+        LaunchedEffect(Unit) {
+            val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { installedApps() }
+            chosen = chosen intersect found.map { it.pkg }.toSet() // without the ones uninstalled since
+            apps = found
+        }
+        Segmented(
+            !only, "Tutte tranne…" to Icons.Rounded.Block, "Solo queste" to Icons.Rounded.Check,
+            onFirst = { only = false }, onSecond = { only = true },
+        )
+        AnimatedContent(only, label = "mode") { o ->
+            Hint(
+                (if (o) "Solo le app che tocchi usano la VPN: le altre vanno dirette" else "Le app che tocchi vanno dirette") +
+                    ", senza $vpnName e senza Tailscale. Se non ne scegli nessuna, la VPN vale per tutte.",
+            )
+        }
+        val list = apps ?: return Hint("Carico le app…")
+        // on TV the field would open the keyboard over the list, and the apps are few
+        if (!isTv) Field(query, { query = it }, "Cerca un'app")
+        val shown = list.filter { query.isBlank() || it.label.contains(query.trim(), ignoreCase = true) }
+        LazyColumn(
+            Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(20.dp)).background(DF.Bg).border(1.dp, DF.Line, RoundedCornerShape(20.dp)),
+            contentPadding = PaddingValues(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            items(shown, key = { it.pkg }) { app ->
+                val selected = app.pkg in chosen
+                val tint = if (only) DF.Primary else DF.Error
+                Focusable(
+                    RoundedCornerShape(14.dp), SolidColor(if (selected) tint.copy(alpha = 0.14f) else Color.Transparent), Color.Transparent,
+                    Modifier.fillMaxWidth(), pressedScale = 0.97f, checked = selected,
+                    onClick = { chosen = if (selected) chosen - app.pkg else chosen + app.pkg },
+                ) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AppIcon(app.pkg)
+                        Spacer(Modifier.width(12.dp))
+                        Text(app.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = DF.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        AnimatedVisibility(selected, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+                            Pill(if (only) "Con VPN" else "Senza VPN", tint)
+                        }
+                    }
+                }
+            }
+        }
+        val n = chosen.size
+        GoldButton(
+            when {
+                n == 0 -> "Usa la VPN con tutte le app"
+                only -> if (n == 1) "Usa la VPN solo con un'app" else "Usa la VPN solo con $n app"
+                else -> if (n == 1) "Lascia un'app senza VPN" else "Lascia $n app senza VPN"
+            },
+            Icons.Rounded.Check,
+        ) { work { Vpn.setApps(only, chosen); loadConf(); showApps = false; message = appsText() } }
+    }
+
+    @Composable
+    private fun AppIcon(pkg: String) {
+        val icon by produceState<ImageBitmap?>(null, pkg) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { packageManager.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull()
+            }
+        }
+        Box(Modifier.size(32.dp)) { icon?.let { Image(it, null, Modifier.fillMaxSize()) } }
     }
 }
 

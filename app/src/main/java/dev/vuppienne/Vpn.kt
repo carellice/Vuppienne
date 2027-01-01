@@ -82,6 +82,26 @@ object Vpn {
         get() = prefs.getBoolean("restartOnSwitch", false)
         set(v) { prefs.edit().putBoolean("restartOnSwitch", v).apply() }
 
+    /** The apps chosen in "App e VPN": they stay out of the VPN, or with [onlyApps] they alone use it. None chosen = every app uses it. */
+    val apps: Set<String> get() = prefs.getStringSet("apps", null).orEmpty()
+    val onlyApps: Boolean get() = prefs.getBoolean("onlyApps", false)
+
+    /** Whether the VPN, when on, carries this app's traffic. */
+    fun covers(pkg: String?) = apps.isEmpty() || (pkg in apps) == onlyApps
+
+    suspend fun setApps(only: Boolean, apps: Set<String>) = withContext(Dispatchers.IO) {
+        val on = state.value.surfshark
+        // said off until the new choice is in force, so D Vision never goes out in the clear
+        state.update { it.copy(surfshark = false) }
+        prefs.edit().putBoolean("onlyApps", only).putStringSet("apps", apps).apply()
+        try {
+            // Android takes the apps only when the VPN is built: build it again
+            if (on) surfshark(true) else if (state.value.service) Libtailscale.setSurfshark("")
+        } finally {
+            app.contentResolver.notifyChange(StatusProvider.URI, null)
+        }
+    }
+
     fun init(app: App) {
         this.app = app
         CoroutineScope(Dispatchers.Default).launch {

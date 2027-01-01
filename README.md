@@ -55,6 +55,15 @@ In **Impostazioni e informazioni** **Avvia con Windows** fa partire D Net all'ac
 
 D Net dice a [D Vision](https://github.com/carellice/IPTVISION), sullo stesso dispositivo, se la VPN per internet (Surfshark o Proton) è accesa. In D Vision, **Impostazioni → Opzioni → Solo con VPN** la blocca del tutto quando è spenta. Tailscale da solo non conta.
 
+### Scegliere le app
+
+Su Android e Android TV, **⋯ → App e VPN** decide quali app usano la VPN:
+
+- **Tutte tranne…**: le app scelte vanno dirette (per esempio la banca o un servizio che blocca le VPN);
+- **Solo queste**: usano la VPN soltanto le app scelte.
+
+La scelta vale per Tailscale e Surfshark (o Proton VPN) insieme, perché per Android sono un'unica VPN. Se non scegli nessuna app, la VPN vale per tutte. Se lasci fuori D Vision, per lei "Solo con VPN" considera la VPN spenta. Su Windows questa scelta non c'è: WireGuard per Windows non la prevede.
+
 ### DNS
 
 - Con Surfshark acceso e MagicDNS di Tailscale spento, le richieste DNS vanno ai server DNS di Surfshark, dentro il tunnel.

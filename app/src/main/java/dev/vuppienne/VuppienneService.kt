@@ -144,6 +144,12 @@ class VuppienneService : VpnService(), libtailscale.IPNService {
             .allowFamily(OsConstants.AF_INET6)
         if (Build.VERSION.SDK_INT >= 29) b.setMetered(false)
         b.setUnderlyingNetworks(NetworkChangeCallback.defaultNetwork?.let { arrayOf(it) })
+        // D Net itself always stays in the VPN: its diagnostics test it from the inside
+        val apps = Vpn.apps
+        if (apps.isNotEmpty()) for (pkg in if (Vpn.onlyApps) apps + packageName else apps - packageName) {
+            // fails for an app uninstalled since
+            runCatching { if (Vpn.onlyApps) b.addAllowedApplication(pkg) else b.addDisallowedApplication(pkg) }
+        }
         return VpnBuilder(b)
     }
 
