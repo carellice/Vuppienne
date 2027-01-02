@@ -672,7 +672,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
-            AnimatedContent(to, Modifier.widthIn(min = 88.dp), label = "to") {
+            AnimatedContent(to, Modifier.widthIn(min = 88.dp).padding(start = 12.dp), label = "to") {
                 Text(it, style = MaterialTheme.typography.labelLarge, color = lerp(DF.Muted, DF.Primary, level), textAlign = TextAlign.End)
             }
         }
