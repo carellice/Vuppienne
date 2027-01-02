@@ -43,10 +43,10 @@ In **Impostazioni e informazioni** **Avvia con Windows** fa partire D Net all'ac
    - **con la chiave:** incolla la chiave privata e scegli il server dall'elenco (l'elenco arriva da Surfshark, cerchi per paese o città);
      oppure scegli **⚡ Il più veloce** in alto: a ogni accensione D Net prende il server che risponde prima (saltando quelli troppo carichi), e puoi escludere uno o più paesi;
    - **con il file:** scarica dal sito il file `.conf` del server e sceglilo;
-   - **dal telefono** (comodo sulla TV e sul PC): apri **Dal telefono**, inquadra il codice QR con il telefono, sulla stessa rete Wi-Fi, e dalla pagina che si apre incolla la chiave e scegli il server, oppure invia il file.
+   - **dal telefono** (comodo sulla TV e sul PC): sulla TV il codice QR è già nella scheda, sul PC apri **Dal telefono**; inquadralo con il telefono, sulla stessa rete Wi-Fi, e dalla pagina che si apre incolla la chiave e scegli il server, oppure invia il file.
    - **copia dal telefono** (sulla TV e sul PC, da un telefono Android): se D Net è già configurato sul telefono, inquadra il codice QR e nella pagina tocca **Copia dal telefono**: D Net sul telefono chiede conferma e manda la stessa configurazione, Surfshark e Proton VPN insieme se le hai tutte e due. Il telefono deve avere la 0.19.0 o più recente. Tailscale invece si attiva sulla TV o sul PC con il suo accesso.
 
-   Per cambiare paese basta toccare **Cambia server** e scegliere un altro server: la chiave resta.
+   Per cambiare paese basta toccare **Cambia server** e scegliere un altro server: la chiave resta. Sulla TV l'elenco si apre sul server in uso e **OK** su un server lo usa subito; con **sinistra** esci dall'elenco.
 
    **Proton VPN** al posto di Surfshark: su [account.protonvpn.com](https://account.protonvpn.com) apri **Download → Configurazioni WireGuard**, scegli il server e scarica il file `.conf`; in D Net apri la scheda **Proton VPN** e scegli il file (o invialo **dal telefono**). Proton non ha un elenco pubblico dei server, quindi per cambiare paese importi un altro file. Con Proton Plus non scegliere i server con `FREE` nel nome (come `NL-FREE#160`): sono quelli gratuiti, più lenti; se il file è di uno di questi, D Net lo scrive accanto al paese. Surfshark e Proton restano salvati entrambi: **Usa Proton VPN** / **Passa a…** (su Windows) cambia quello in uso. Su Windows importa il file con **.conf** o **dal telefono**.
 3. Premi il pulsante grande.

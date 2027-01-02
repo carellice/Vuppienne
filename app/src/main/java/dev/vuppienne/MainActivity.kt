@@ -40,6 +40,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -50,6 +51,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -66,9 +68,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
@@ -80,6 +84,7 @@ import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -114,7 +119,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -141,6 +148,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -410,10 +418,10 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 Sheet(showLogin, "Accedi a Tailscale", Icons.Rounded.Hub, onClose = { showLogin = false }) { LoginContent(s) }
-                Sheet(importing, "VPN per internet", Icons.Rounded.Shield, onClose = { importing = false }) { ImportContent() }
+                Sheet(importing, "VPN per internet", Icons.Rounded.Shield, full = isTv, onClose = { importing = false }) { ImportContent() }
                 Sheet(sendTo != null, if (sendToPc) "Copia sul PC" else "Copia sulla TV", if (sendToPc) Icons.Rounded.Computer else Icons.Rounded.Tv, onClose = { sendTo = null }) { sendShown.value?.let { SendContent(it) } }
                 Sheet(showMore, "Info e strumenti", Icons.Rounded.Tune, onClose = { showMore = false }) { MoreContent() }
-                Sheet(showApps, "App e VPN", Icons.Rounded.Apps, onClose = { showApps = false }) { AppsContent() }
+                Sheet(showApps, "App e VPN", Icons.Rounded.Apps, full = isTv, onClose = { showApps = false }) { AppsContent() }
                 Toast(Modifier.align(Alignment.BottomCenter))
             }
         }
@@ -587,9 +595,9 @@ class MainActivity : ComponentActivity() {
         onClick: () -> Unit, action: String, onAction: () -> Unit, modifier: Modifier,
     ) {
         val level by animateFloatAsState(if (on) 1f else 0f, tween(500), label = "card")
-        Focusable(
+        @Composable fun Card(modifier: Modifier) = Focusable(
             RoundedCornerShape(26.dp), DF.Card, lerp(DF.Line, DF.Primary.copy(alpha = 0.6f), level),
-            modifier.fillMaxWidth(), pressedScale = 0.97f, checked = on, onClick = onClick,
+            modifier, pressedScale = 0.97f, checked = on, onClick = onClick,
         ) {
             Column(Modifier.background(DF.Primary.copy(alpha = 0.06f * level)).padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -602,13 +610,25 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.width(12.dp))
                     Toggle(level)
                 }
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Pill(lane)
-                    Spacer(Modifier.weight(1f))
-                    Focusable(RoundedCornerShape(14.dp), SolidColor(DF.Surface), DF.LineStrong, onClick = onAction) {
-                        Text(action, Modifier.padding(horizontal = 14.dp, vertical = 11.dp), style = MaterialTheme.typography.labelLarge, color = DF.Text)
+                if (!isTv) {
+                    Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Pill(lane)
+                        Spacer(Modifier.weight(1f))
+                        Focusable(RoundedCornerShape(14.dp), SolidColor(DF.Surface), DF.LineStrong, onClick = onAction) {
+                            Text(action, Modifier.padding(horizontal = 14.dp, vertical = 11.dp), style = MaterialTheme.typography.labelLarge, color = DF.Text)
+                        }
                     }
+                }
+            }
+        }
+        if (!isTv) return Card(modifier.fillMaxWidth())
+        // the remote cannot get to a button inside the card: on TV it sits beside it
+        Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Card(Modifier.weight(1f))
+            Focusable(RoundedCornerShape(26.dp), DF.Card, DF.LineStrong, Modifier.width(104.dp).fillMaxHeight(), onClick = onAction) {
+                Box(Modifier.fillMaxSize().padding(10.dp), contentAlignment = Alignment.Center) {
+                    Text(action, style = MaterialTheme.typography.labelLarge, color = DF.Text, textAlign = TextAlign.Center)
                 }
             }
         }
@@ -801,6 +821,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The list is the last column: without this, Right would jump up to the Close button. */
+    private fun Modifier.inTvList() = if (isTv) focusProperties { right = FocusRequester.Cancel } else this
+
     @Composable
     private fun Hint(text: String) {
         Text(text, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium, color = DF.Muted)
@@ -809,9 +832,10 @@ class MainActivity : ComponentActivity() {
     /**
      * A panel over the screen: a bottom sheet on the phone, a centred card on wide screens and TV.
      * Closes with Back or a tap on the dimmed background.
+     * With [full] it fills the TV and does not scroll: the content fits, or scrolls its own lists.
      */
     @Composable
-    private fun Sheet(visible: Boolean, title: String, icon: ImageVector, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    private fun Sheet(visible: Boolean, title: String, icon: ImageVector, full: Boolean = false, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
         BackHandler(enabled = visible, onBack = onClose)
         AnimatedVisibility(visible, enter = fadeIn(tween(250)), exit = fadeOut(tween(250))) {
             BoxWithConstraints(
@@ -823,7 +847,7 @@ class MainActivity : ComponentActivity() {
                 val panel = if (wide) RoundedCornerShape(28.dp) else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
                 Column(
                     Modifier.align(if (wide) Alignment.Center else Alignment.BottomCenter)
-                        .then(if (wide) Modifier.safeDrawingPadding().padding(24.dp).widthIn(max = 560.dp) else Modifier.statusBarsPadding().padding(top = 40.dp).fillMaxWidth())
+                        .then(if (wide) Modifier.safeDrawingPadding().padding(24.dp).widthIn(max = if (full) 912.dp else 560.dp) else Modifier.statusBarsPadding().padding(top = 40.dp).fillMaxWidth())
                         .animateEnterExit(
                             enter = if (wide) scaleIn(tween(520, easing = Motion.Reveal), initialScale = 0.94f) + fadeIn()
                             else slideInVertically(tween(520, easing = Motion.Reveal)) { it },
@@ -833,8 +857,8 @@ class MainActivity : ComponentActivity() {
                         .clip(panel)
                         .background(DF.BgElevated)
                         .border(1.dp, Brush.verticalGradient(listOf(DF.LineStrong, DF.Line)), panel)
-                        .imePadding()
-                        .verticalScroll(rememberScrollState())
+                        // the TV's keyboard covers the lower half, where there are no fields
+                        .then(if (full) Modifier.fillMaxHeight() else Modifier.imePadding().verticalScroll(rememberScrollState()))
                         .then(if (wide) Modifier else Modifier.navigationBarsPadding())
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -846,7 +870,12 @@ class MainActivity : ComponentActivity() {
                         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, color = DF.Text)
                         RoundButton(Icons.Rounded.Close, "Chiudi", onClose)
                     }
-                    content()
+                    val focus = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { if (isTv) runCatching { focus.requestFocus() } }
+                    Column(
+                        Modifier.fillMaxWidth().then(if (full) Modifier.weight(1f) else Modifier).focusRequester(focus).focusGroup(),
+                        verticalArrangement = Arrangement.spacedBy(14.dp), content = content,
+                    )
                     Spacer(Modifier.height(6.dp))
                 }
             }
@@ -866,10 +895,32 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** On TV a focused text field opens the keyboard over the screen: there it is a button, and OK starts the typing. */
     @Composable
     private fun Field(value: String, onChange: (String) -> Unit, label: String, mono: Boolean = false) {
+        var typing by remember { mutableStateOf(false) }
+        val focus = remember { FocusRequester() }
+        if (isTv) {
+            var used by remember { mutableStateOf(false) }
+            LaunchedEffect(typing) { if (used) runCatching { focus.requestFocus() }; used = true }
+            if (!typing) return Focusable(
+                RoundedCornerShape(16.dp), SolidColor(DF.Bg), DF.LineStrong, Modifier.fillMaxWidth().focusRequester(focus), onClick = { typing = true },
+            ) {
+                Row(Modifier.height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        value.ifEmpty { label }, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                        color = if (value.isEmpty()) DF.Muted else DF.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(Icons.Rounded.Keyboard, null, Modifier.size(20.dp), tint = DF.Muted)
+                }
+            }
+        }
+        var entered by remember { mutableStateOf(false) }
         OutlinedTextField(
-            value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
+            value, onChange,
+            Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { if (it.isFocused) entered = true else if (entered) { entered = false; typing = false } },
+            label = { Text(label) }, singleLine = true,
+            keyboardActions = KeyboardActions { defaultKeyboardAction(ImeAction.Done); typing = false },
             shape = RoundedCornerShape(16.dp),
             textStyle = MaterialTheme.typography.bodyLarge.let { if (mono) it.copy(fontFamily = FontFamily.Monospace) else it },
             colors = OutlinedTextFieldDefaults.colors(
@@ -892,7 +943,7 @@ class MainActivity : ComponentActivity() {
             Hint(if (isTv) "Inquadra il codice con il telefono e accedi." else "Apri il link e accedi, oppure inquadra il codice da un altro dispositivo.")
             Qr(url)
             val browser = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            if (browser.resolveActivity(packageManager) != null) {
+            if (opens(browser)) {
                 val focus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { if (isTv) runCatching { focus.requestFocus() } }
                 GoldButton("Apri nel browser", Icons.Rounded.Language, focus) { startActivity(browser) }
@@ -912,40 +963,153 @@ class MainActivity : ComponentActivity() {
         var query by remember { mutableStateOf("") }
         var servers by remember { mutableStateOf(Surfshark.servers) }
         var loadError by remember { mutableStateOf(false) }
-        var fromPhone by remember { mutableStateOf(isTv) }
+        var fromPhone by remember { mutableStateOf(false) }
         var protonTab by remember { mutableStateOf(Vpn.proton) }
         LaunchedEffect(Unit) {
             runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Surfshark.load() } }
                 .onSuccess { servers = it }.onFailure { loadError = true }
         }
-        Segmented(
+        val noKey = remember { key.isBlank() }
+        // With the fastest server the list is of countries, to exclude some
+        val rows = if (fastest) Surfshark.countries(servers) else servers.map { it.host to it.label }
+        val shown = rows.filter { query.isBlank() || it.second.contains(query.trim(), ignoreCase = true) }
+
+        fun use(server: Surfshark.Server?) = when {
+            key.isBlank() -> message = if (isTv) "Prima serve la chiave di Surfshark: inquadra il codice con il telefono" else "Incolla la chiave privata di Surfshark"
+            fastest -> work {
+                message = "Cerco il server più veloce…"
+                // Measured outside the tunnel: Surfshark goes off for a moment, then comes back on the new server
+                val wasOn = Vpn.state.value.surfshark
+                if (wasOn) Vpn.switch(this@MainActivity, null, false, stopWhenIdle = false)
+                val best = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Surfshark.fastest(exclude.ifEmpty { null }) }
+                Vpn.saveConf(Surfshark.conf(key, best), exclude)
+                if (wasOn) Vpn.switch(this@MainActivity, null, true)
+                loadConf()
+                importing = false
+                message = "Il più veloce ora: ${best.country} · ${best.location}"
+            }
+            server == null -> message = "Scegli un server"
+            else -> save(Surfshark.conf(key, server))
+        }
+
+        @Composable fun Provider() = Segmented(
             !protonTab, "Surfshark" to Icons.Rounded.Shield, "Proton VPN" to Icons.Rounded.Lock,
             onFirst = { protonTab = false }, onSecond = { protonTab = true },
         )
-        if (protonTab) {
+        @Composable fun Proton() {
             Hint(
                 "Proton VPN non ha un elenco pubblico dei server: sul sito account.protonvpn.com apri Download → Configurazioni WireGuard, " +
-                    "scegli il server e scarica il file .conf, poi sceglilo qui sotto. Per cambiare paese importa un altro file. " +
+                    "scegli il server e scarica il file .conf, poi " + (if (isTv) "invialo dal telefono. " else "sceglilo qui sotto. ") + "Per cambiare paese importa un altro file. " +
                     "Con Proton Plus evita i server con FREE nel nome (come NL-FREE#160): sono quelli gratuiti, più lenti.",
             )
             if (Vpn.protonConf.exists() && !Vpn.proton) {
-                val saved = Surfshark.protonCountry(runCatching { Vpn.protonConf.readText() }.getOrNull())
-                GoldButton("Usa Proton VPN" + (saved?.let { " · $it" } ?: ""), Icons.Rounded.Lock) {
+                val country = Surfshark.protonCountry(runCatching { Vpn.protonConf.readText() }.getOrNull())
+                GoldButton("Usa Proton VPN" + (country?.let { " · $it" } ?: ""), Icons.Rounded.Lock) {
                     work { Vpn.useProton(true); loadConf(); importing = false; message = "Ora usi Proton VPN" }
                 }
             }
-        } else {
+        }
+        @Composable fun Mode() = Segmented(
+            fastest, "Il più veloce" to Icons.Rounded.Bolt, "Server fisso" to Icons.Rounded.Place,
+            onFirst = { fastest = true; query = "" }, onSecond = { fastest = false; query = "" },
+        )
+        @Composable fun Loading() = Hint(if (loadError) "Elenco dei server non disponibile: controlla la connessione, oppure usa il file .conf." else "Carico i server…")
+        @Composable fun Search() = Field(query, { query = it }, if (fastest) "Cerca i paesi da escludere" else "Cerca paese o città")
+        @Composable fun Option(id: String, label: String, modifier: Modifier = Modifier) {
+            val selected = if (fastest) id.uppercase() in Surfshark.codes(exclude) else id == host
+            val tint = if (fastest) DF.Error else DF.Primary
+            Focusable(
+                RoundedCornerShape(14.dp), SolidColor(if (selected) tint.copy(alpha = 0.14f) else Color.Transparent), Color.Transparent,
+                modifier.fillMaxWidth().inTvList(), pressedScale = 0.97f, checked = selected,
+                onClick = {
+                    if (fastest) exclude = Surfshark.codes(exclude).let { if (selected) it - id.uppercase() else it + id.uppercase() }.joinToString(",")
+                    // on TV the confirm button would be a whole list away: OK on a server uses it
+                    else if (isTv) use(servers.firstOrNull { it.host == id })
+                    else host = id
+                },
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = DF.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    AnimatedVisibility(selected, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+                        if (fastest) Pill("Escluso", tint)
+                        else Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = tint)
+                    }
+                }
+            }
+        }
+        @Composable fun Confirm() {
+            val server = servers.firstOrNull { it.host == host }
+            val excluded = Surfshark.codes(exclude).mapNotNull { c -> servers.firstOrNull { it.code.uppercase() == c }?.country }.joinToString(", ").ifEmpty { null }
+            GoldButton(
+                when {
+                    fastest -> "Usa il più veloce" + (excluded?.let { ", tranne $it" } ?: "")
+                    server == null -> "Scegli un server"
+                    else -> "Usa ${server.country} · ${server.location}"
+                },
+                if (fastest) Icons.Rounded.Bolt else Icons.Rounded.Place,
+            ) { use(server) }
+        }
+        @Composable fun ConfFile() {
+            val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            if (opens(picker)) {
+                ActionRow(Icons.Rounded.Description, "Scegli il file .conf", "Scaricato dal sito Surfshark o Proton VPN") { pickConf.launch(arrayOf("*/*")) }
+            }
+        }
+
+        // TV: everything on one screen, the code always in sight; only the list scrolls, and Left leaves it
+        if (isTv) return Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            receiver?.url?.let { url ->
+                Column(Modifier.width(228.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Dal telefono", style = MaterialTheme.typography.titleLarge, color = DF.Text)
+                    Text("Inquadra il codice, sulla stessa rete Wi-Fi: copi la configurazione del telefono o inserisci la chiave da lì.", style = MaterialTheme.typography.bodySmall, color = DF.Muted)
+                    Qr(url)
+                }
+            }
+            Column(
+                (if (protonTab) Modifier.weight(1f) else Modifier.width(264.dp)).fillMaxHeight().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Provider()
+                if (protonTab) Proton()
+                else {
+                    if (noKey) Field(key, { key = it.trim() }, "Chiave privata", mono = true)
+                    Mode()
+                    if (servers.isNotEmpty()) {
+                        if (fastest) Confirm()
+                        Hint(if (fastest) "A ogni accensione D Net sceglie il server che risponde prima. Con OK escludi un paese." else "Premi OK su un server per usarlo.")
+                    }
+                }
+                ConfFile()
+            }
+            if (!protonTab) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (servers.isEmpty()) return@Column Loading()
+                Search()
+                androidx.compose.runtime.key(fastest) {
+                    // opens on the server in use
+                    val current = remember { if (fastest) -1 else shown.indexOfFirst { it.first == host } }
+                    val focus = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { if (current >= 0) runCatching { focus.requestFocus() } }
+                    LazyColumn(
+                        Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).background(DF.Bg).border(1.dp, DF.Line, RoundedCornerShape(20.dp)),
+                        rememberLazyListState((current - 2).coerceAtLeast(0)),
+                        contentPadding = PaddingValues(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        items(shown, key = { it.first }) { (id, label) -> Option(id, label, if (id == host && !fastest) Modifier.focusRequester(focus) else Modifier) }
+                    }
+                }
+            }
+        }
+
+        Provider()
+        if (protonTab) Proton()
+        else {
             Hint("Sul sito Surfshark apri VPN → Configurazione manuale → WireGuard e genera una coppia di chiavi. Incolla qui la chiave privata.")
             Field(key, { key = it.trim() }, "Chiave privata", mono = true)
 
             Step("Server")
-            Segmented(
-                fastest, "Il più veloce" to Icons.Rounded.Bolt, "Server fisso" to Icons.Rounded.Place,
-                onFirst = { fastest = true; query = "" }, onSecond = { fastest = false; query = "" },
-            )
-            if (servers.isEmpty()) {
-                Hint(if (loadError) "Elenco dei server non disponibile: controlla la connessione, oppure usa il file .conf." else "Carico i server…")
-            } else {
+            Mode()
+            if (servers.isEmpty()) Loading()
+            else {
                 AnimatedContent(fastest, label = "mode") { f ->
                     Text(
                         if (f) "A ogni accensione D Net sceglie il server che risponde prima. Tocca i paesi da escludere."
@@ -953,73 +1117,19 @@ class MainActivity : ComponentActivity() {
                         style = MaterialTheme.typography.bodyMedium, color = DF.Muted,
                     )
                 }
-                Field(query, { query = it }, if (fastest) "Cerca i paesi da escludere" else "Cerca paese o città")
-                // With the fastest server the list is of countries, to exclude some
-                val rows = if (fastest) Surfshark.countries(servers) else servers.map { it.host to it.label }
-                val shown = rows.filter { query.isBlank() || it.second.contains(query.trim(), ignoreCase = true) }
+                Search()
                 Column(
                     Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(20.dp))
                         .background(DF.Bg).border(1.dp, DF.Line, RoundedCornerShape(20.dp))
                         .verticalScroll(rememberScrollState()).padding(6.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    shown.forEach { (id, label) ->
-                        val selected = if (fastest) id.uppercase() in Surfshark.codes(exclude) else id == host
-                        val tint = if (fastest) DF.Error else DF.Primary
-                        Focusable(
-                            RoundedCornerShape(14.dp), SolidColor(if (selected) tint.copy(alpha = 0.14f) else Color.Transparent), Color.Transparent,
-                            Modifier.fillMaxWidth(), pressedScale = 0.97f, checked = selected,
-                            onClick = {
-                                if (fastest) exclude = Surfshark.codes(exclude).let { if (selected) it - id.uppercase() else it + id.uppercase() }.joinToString(",")
-                                else host = id
-                            },
-                        ) {
-                            Row(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = DF.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                AnimatedVisibility(selected, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
-                                    if (fastest) Pill("Escluso", tint)
-                                    else Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = tint)
-                                }
-                            }
-                        }
-                    }
-                }
-                val server = servers.firstOrNull { it.host == host }
-                val excluded = Surfshark.codes(exclude).mapNotNull { c -> servers.firstOrNull { it.code.uppercase() == c }?.country }.joinToString(", ").ifEmpty { null }
-                GoldButton(
-                    when {
-                        fastest -> "Usa il più veloce" + (excluded?.let { ", tranne $it" } ?: "")
-                        server == null -> "Scegli un server"
-                        else -> "Usa ${server.country} · ${server.location}"
-                    },
-                    if (fastest) Icons.Rounded.Bolt else Icons.Rounded.Place,
-                ) {
-                    when {
-                        key.isBlank() -> message = "Incolla la chiave privata di Surfshark"
-                        fastest -> work {
-                            message = "Cerco il server più veloce…"
-                            // Measured outside the tunnel: Surfshark goes off for a moment, then comes back on the new server
-                            val wasOn = Vpn.state.value.surfshark
-                            if (wasOn) Vpn.switch(this@MainActivity, null, false, stopWhenIdle = false)
-                            val best = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Surfshark.fastest(exclude.ifEmpty { null }) }
-                            Vpn.saveConf(Surfshark.conf(key, best), exclude)
-                            if (wasOn) Vpn.switch(this@MainActivity, null, true)
-                            loadConf()
-                            importing = false
-                            message = "Il più veloce ora: ${best.country} · ${best.location}"
-                        }
-                        server == null -> message = "Scegli un server"
-                        else -> save(Surfshark.conf(key, server))
-                    }
-                }
+                ) { shown.forEach { (id, label) -> Option(id, label) } }
+                Confirm()
             }
         }
 
         Step("Altri modi")
-        val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-        if (picker.resolveActivity(packageManager) != null) {
-            ActionRow(Icons.Rounded.Description, "Scegli il file .conf", "Scaricato dal sito Surfshark o Proton VPN") { pickConf.launch(arrayOf("*/*")) }
-        }
+        ConfFile()
         receiver?.url?.let { url ->
             ActionRow(Icons.Rounded.QrCode2, "Dal telefono", if (fromPhone) "Inquadra il codice, sulla stessa rete Wi-Fi" else "Mostra il codice da inquadrare") { fromPhone = !fromPhone }
             AnimatedVisibility(fromPhone, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
@@ -1096,6 +1206,9 @@ class MainActivity : ComponentActivity() {
         ActionRow(Icons.Rounded.Summarize, "Condividi diagnostica", "Stato e log del motore VPN", onClick = ::shareLog)
     }
 
+    /** Is there an app for it? Android TV answers with a placeholder that only says there is none. */
+    private fun opens(intent: Intent) = intent.resolveActivity(packageManager)?.packageName?.endsWith(".frameworkpackagestubs") == false
+
     private fun appsText(): String {
         val n = Vpn.apps.size
         return when {
@@ -1127,30 +1240,28 @@ class MainActivity : ComponentActivity() {
             chosen = chosen intersect found.map { it.pkg }.toSet() // without the ones uninstalled since
             apps = found
         }
-        Segmented(
-            !only, "Tutte tranne…" to Icons.Rounded.Block, "Solo queste" to Icons.Rounded.Check,
-            onFirst = { only = false }, onSecond = { only = true },
-        )
-        AnimatedContent(only, label = "mode") { o ->
-            Hint(
-                (if (o) "Solo le app che tocchi usano la VPN: le altre vanno dirette" else "Le app che tocchi vanno dirette") +
-                    ", senza $vpnName e senza Tailscale. Se non ne scegli nessuna, la VPN vale per tutte.",
+        @Composable fun Mode() {
+            Segmented(
+                !only, "Tutte tranne…" to Icons.Rounded.Block, "Solo queste" to Icons.Rounded.Check,
+                onFirst = { only = false }, onSecond = { only = true },
             )
+            AnimatedContent(only, label = "mode") { o ->
+                Hint(
+                    (if (o) "Solo le app che tocchi usano la VPN: le altre vanno dirette" else "Le app che tocchi vanno dirette") +
+                        ", senza $vpnName e senza Tailscale. Se non ne scegli nessuna, la VPN vale per tutte.",
+                )
+            }
         }
-        val list = apps ?: return Hint("Carico le app…")
-        // on TV the field would open the keyboard over the list, and the apps are few
-        if (!isTv) Field(query, { query = it }, "Cerca un'app")
-        val shown = list.filter { query.isBlank() || it.label.contains(query.trim(), ignoreCase = true) }
-        LazyColumn(
-            Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(20.dp)).background(DF.Bg).border(1.dp, DF.Line, RoundedCornerShape(20.dp)),
+        @Composable fun Apps(list: List<Choice>, modifier: Modifier) = LazyColumn(
+            modifier.clip(RoundedCornerShape(20.dp)).background(DF.Bg).border(1.dp, DF.Line, RoundedCornerShape(20.dp)),
             contentPadding = PaddingValues(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            items(shown, key = { it.pkg }) { app ->
+            items(list, key = { it.pkg }) { app ->
                 val selected = app.pkg in chosen
                 val tint = if (only) DF.Primary else DF.Error
                 Focusable(
                     RoundedCornerShape(14.dp), SolidColor(if (selected) tint.copy(alpha = 0.14f) else Color.Transparent), Color.Transparent,
-                    Modifier.fillMaxWidth(), pressedScale = 0.97f, checked = selected,
+                    Modifier.fillMaxWidth().inTvList(), pressedScale = 0.97f, checked = selected,
                     onClick = { chosen = if (selected) chosen - app.pkg else chosen + app.pkg },
                 ) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1164,15 +1275,32 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        val n = chosen.size
-        GoldButton(
-            when {
-                n == 0 -> "Usa la VPN con tutte le app"
-                only -> if (n == 1) "Usa la VPN solo con un'app" else "Usa la VPN solo con $n app"
-                else -> if (n == 1) "Lascia un'app senza VPN" else "Lascia $n app senza VPN"
-            },
-            Icons.Rounded.Check,
-        ) { work { Vpn.setApps(only, chosen); loadConf(); showApps = false; message = appsText() } }
+        @Composable fun Confirm() {
+            val n = chosen.size
+            GoldButton(
+                when {
+                    n == 0 -> "Usa la VPN con tutte le app"
+                    only -> if (n == 1) "Usa la VPN solo con un'app" else "Usa la VPN solo con $n app"
+                    else -> if (n == 1) "Lascia un'app senza VPN" else "Lascia $n app senza VPN"
+                },
+                Icons.Rounded.Check,
+            ) { work { Vpn.setApps(only, chosen); loadConf(); showApps = false; message = appsText() } }
+        }
+
+        val list = apps
+        // TV: the button beside the list, one press away from any app
+        if (isTv) return Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Column(Modifier.width(320.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Mode()
+                if (list != null) Confirm() else Hint("Carico le app…")
+            }
+            if (list != null) Apps(list, Modifier.weight(1f).fillMaxHeight())
+        }
+        Mode()
+        if (list == null) return Hint("Carico le app…")
+        Field(query, { query = it }, "Cerca un'app")
+        Apps(list.filter { query.isBlank() || it.label.contains(query.trim(), ignoreCase = true) }, Modifier.fillMaxWidth().height(320.dp))
+        Confirm()
     }
 
     @Composable
