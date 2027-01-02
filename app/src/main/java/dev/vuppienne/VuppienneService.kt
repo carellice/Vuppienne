@@ -7,10 +7,12 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
 import android.net.VpnService
 import android.os.Build
 import android.system.OsConstants
 import androidx.core.app.NotificationCompat
+import java.net.InetSocketAddress
 import java.util.UUID
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +30,8 @@ class VuppienneService : VpnService(), libtailscale.IPNService {
     private val scope = CoroutineScope(Dispatchers.Main + Job())
     @Volatile private var closed = false
     private var restart: Job? = null
+    /** The apps chosen in "App e VPN", as the engine sees them. */
+    @Volatile private var appUids = emptySet<Int>()
 
     override fun onCreate() {
         super.onCreate()
@@ -138,7 +142,7 @@ class VuppienneService : VpnService(), libtailscale.IPNService {
         super.onDestroy()
     }
 
-    override fun newBuilder(): libtailscale.VPNServiceBuilder {
+    override fun newBuilder(tailscale: Boolean, internet: Boolean): libtailscale.VPNServiceBuilder {
         val b = Builder()
             .setSession("D Net")
             .setConfigureIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
@@ -147,12 +151,35 @@ class VuppienneService : VpnService(), libtailscale.IPNService {
         if (Build.VERSION.SDK_INT >= 29) b.setMetered(false)
         b.setUnderlyingNetworks(NetworkChangeCallback.defaultNetwork?.let { arrayOf(it) })
         // D Net itself always stays in the VPN: its diagnostics test it from the inside
-        val apps = Vpn.apps
-        if (apps.isNotEmpty()) for (pkg in if (Vpn.onlyApps) apps + packageName else apps - packageName) {
+        val apps = Vpn.apps - packageName
+        appUids = apps.mapNotNull { runCatching { packageManager.getPackageUid(it, 0) }.getOrNull() }.toSet()
+        // while the other VPN is on too, the apps left out of one still need this one, and the engine sorts their traffic
+        val sorted = when (Vpn.appsFor) {
+            Vpn.AppsFor.BOTH -> false
+            Vpn.AppsFor.TAILSCALE -> internet
+            Vpn.AppsFor.INTERNET -> tailscale
+        }
+        if (apps.isNotEmpty() && !sorted) for (pkg in if (Vpn.onlyApps) apps + packageName else apps) {
             // fails for an app uninstalled since
             runCatching { if (Vpn.onlyApps) b.addAllowedApplication(pkg) else b.addDisallowedApplication(pkg) }
         }
         return VpnBuilder(b)
+    }
+
+    override fun splitsApps() = Vpn.apps.isNotEmpty() && Vpn.appsFor != Vpn.AppsFor.BOTH
+
+    override fun appVPNs(uid: Int): Int = when {
+        uid == applicationInfo.uid || (uid in appUids) == Vpn.onlyApps -> TAILSCALE or INTERNET
+        Vpn.appsFor == Vpn.AppsFor.TAILSCALE -> INTERNET
+        else -> TAILSCALE
+    }
+
+    override fun connectionOwner(protocol: Int, src: String, srcPort: Int, dst: String, dstPort: Int): Int {
+        if (Build.VERSION.SDK_INT < 29) return -1
+        return runCatching {
+            getSystemService(ConnectivityManager::class.java)
+                .getConnectionOwnerUid(protocol, InetSocketAddress(src, srcPort), InetSocketAddress(dst, dstPort))
+        }.getOrDefault(-1) // fails once another VPN app has taken over
     }
 
     companion object {
@@ -161,6 +188,9 @@ class VuppienneService : VpnService(), libtailscale.IPNService {
         private const val NOTIFICATION = 1
         private const val SWITCH_CHANNEL = "switch"
         private const val SWITCH_NOTIFICATION = 2
+        // the engine's bits for what an app uses (go/approute)
+        private const val TAILSCALE = 1
+        private const val INTERNET = 2
     }
 }
 

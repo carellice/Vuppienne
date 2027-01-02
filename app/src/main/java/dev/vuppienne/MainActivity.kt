@@ -82,6 +82,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Keyboard
@@ -179,7 +180,7 @@ class MainActivity : ComponentActivity() {
     /** The internet VPN in use: "Surfshark" or "Proton VPN". */
     private var vpnName by mutableStateOf("Surfshark")
     /** What goes around the VPN by the user's choice, for the traffic card; null when every app uses it. */
-    private var directApps by mutableStateOf<String?>(null)
+    private var directApps by mutableStateOf<Pair<String, String>?>(null)
     private var update by mutableStateOf<Updater.Release?>(null)
     /** The TV's or PC's page to send this phone's setup to, from its QR code. */
     private var sendTo by mutableStateOf<String?>(null)
@@ -233,7 +234,9 @@ class MainActivity : ComponentActivity() {
         hasConf = Vpn.conf.exists()
         country = Vpn.country()
         vpnName = Vpn.name
-        directApps = if (Vpn.apps.isEmpty()) null else if (Vpn.onlyApps) "Altre app" else "App escluse"
+        directApps = if (Vpn.apps.isEmpty()) null else
+            (if (Vpn.onlyApps) "Altre app" else "App escluse") to
+                (if (Vpn.appsFor == Vpn.AppsFor.BOTH) "Dirette" else "Senza ${vpnOf(Vpn.appsFor)}")
     }
 
     /** Sends this phone's setup to the TV's or PC's page (the same form the manual setup uses): the VPN in use, and the other one if saved. */
@@ -646,7 +649,7 @@ class MainActivity : ComponentActivity() {
             Lane("Tailnet", if (s.tailscaleOn) "Tailscale" else "Spenta", s.tailscaleOn)
             Lane("Internet", if (s.surfshark) vpnName else "Diretto", s.surfshark)
             Lane("Rete di casa", "Diretta", false)
-            directApps?.let { Lane(it, "Dirette", false) }
+            directApps?.let { (apps, path) -> Lane(apps, path, false) }
         }
     }
 
@@ -669,8 +672,8 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
-            AnimatedContent(to, Modifier.width(88.dp), label = "to") {
-                Text(it, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelLarge, color = lerp(DF.Muted, DF.Primary, level), textAlign = TextAlign.End)
+            AnimatedContent(to, Modifier.widthIn(min = 88.dp), label = "to") {
+                Text(it, style = MaterialTheme.typography.labelLarge, color = lerp(DF.Muted, DF.Primary, level), textAlign = TextAlign.End)
             }
         }
     }
@@ -993,9 +996,8 @@ class MainActivity : ComponentActivity() {
         }
 
         @Composable fun Provider() = Segmented(
-            !protonTab, "Surfshark" to Icons.Rounded.Shield, "Proton VPN" to Icons.Rounded.Lock,
-            onFirst = { protonTab = false }, onSecond = { protonTab = true },
-        )
+            if (protonTab) 1 else 0, "Surfshark" to Icons.Rounded.Shield, "Proton VPN" to Icons.Rounded.Lock,
+        ) { protonTab = it == 1 }
         @Composable fun Proton() {
             Hint(
                 "Proton VPN non ha un elenco pubblico dei server: sul sito account.protonvpn.com apri Download → Configurazioni WireGuard, " +
@@ -1010,9 +1012,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         @Composable fun Mode() = Segmented(
-            fastest, "Il più veloce" to Icons.Rounded.Bolt, "Server fisso" to Icons.Rounded.Place,
-            onFirst = { fastest = true; query = "" }, onSecond = { fastest = false; query = "" },
-        )
+            if (fastest) 0 else 1, "Il più veloce" to Icons.Rounded.Bolt, "Server fisso" to Icons.Rounded.Place,
+        ) { fastest = it == 0; query = "" }
         @Composable fun Loading() = Hint(if (loadError) "Elenco dei server non disponibile: controlla la connessione, oppure usa il file .conf." else "Carico i server…")
         @Composable fun Search() = Field(query, { query = it }, if (fastest) "Cerca i paesi da escludere" else "Cerca paese o città")
         @Composable fun Option(id: String, label: String, modifier: Modifier = Modifier) {
@@ -1146,21 +1147,27 @@ class MainActivity : ComponentActivity() {
         Text(text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleLarge, color = DF.Text)
     }
 
-    /** Two choices, like "Il più veloce" | "Server fisso". The gold highlight stretches: its leading edge arrives first. */
+    /** A few choices, like "Il più veloce" | "Server fisso". The gold highlight stretches: its leading edge arrives first. */
     @Composable
-    private fun Segmented(first: Boolean, a: Pair<String, ImageVector>, b: Pair<String, ImageVector>, onFirst: () -> Unit, onSecond: () -> Unit) {
-        val left by animateFloatAsState(if (first) 0f else 0.5f, tween(if (first) 260 else 620, easing = Motion.Reveal), label = "left")
-        val right by animateFloatAsState(if (first) 0.5f else 1f, tween(if (first) 620 else 260, easing = Motion.Reveal), label = "right")
+    private fun Segmented(chosen: Int, vararg choices: Pair<String, ImageVector>, onChoose: (Int) -> Unit) {
+        val left = remember { Animatable(chosen / choices.size.toFloat()) }
+        val right = remember { Animatable((chosen + 1) / choices.size.toFloat()) }
+        LaunchedEffect(chosen) {
+            val to = chosen / choices.size.toFloat()
+            val back = to < left.value
+            launch { left.animateTo(to, tween(if (back) 260 else 620, easing = Motion.Reveal)) }
+            launch { right.animateTo((chosen + 1) / choices.size.toFloat(), tween(if (back) 620 else 260, easing = Motion.Reveal)) }
+        }
         Row(
             Modifier.fillMaxWidth().height(52.dp).clip(CircleShape).background(DF.Surface).border(1.dp, DF.Line, CircleShape).padding(4.dp)
                 .drawBehind {
-                    drawRoundRect(DF.Gold, Offset(size.width * left, 0f), Size(size.width * (right - left), size.height), CornerRadius(size.height / 2))
+                    drawRoundRect(DF.Gold, Offset(size.width * left.value, 0f), Size(size.width * (right.value - left.value), size.height), CornerRadius(size.height / 2))
                 },
         ) {
-            listOf(Triple(a.first, a.second, onFirst), Triple(b.first, b.second, onSecond)).forEachIndexed { i, (label, icon, click) ->
-                val active = (i == 0) == first
+            choices.forEachIndexed { i, (label, icon) ->
+                val active = i == chosen
                 val color by animateColorAsState(if (active) DF.OnPrimary else DF.Muted, tween(260), label = "tab")
-                Focusable(CircleShape, SolidColor(Color.Transparent), Color.Transparent, Modifier.weight(1f).fillMaxHeight(), checked = active, onClick = click) {
+                Focusable(CircleShape, SolidColor(Color.Transparent), Color.Transparent, Modifier.weight(1f).fillMaxHeight(), checked = active, onClick = { onChoose(i) }) {
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         Icon(icon, null, Modifier.size(16.dp), tint = color)
                         Spacer(Modifier.width(6.dp))
@@ -1211,12 +1218,22 @@ class MainActivity : ComponentActivity() {
 
     private fun appsText(): String {
         val n = Vpn.apps.size
+        val vpn = vpnOf(Vpn.appsFor)
         return when {
             n == 0 -> "Tutte le app usano la VPN"
-            Vpn.onlyApps -> if (n == 1) "Solo un'app usa la VPN" else "Solo $n app usano la VPN"
-            else -> if (n == 1) "Un'app resta fuori dalla VPN" else "$n app restano fuori dalla VPN"
+            Vpn.onlyApps -> (if (n == 1) "Solo un'app usa " else "Solo $n app usano ") + theVpn(Vpn.appsFor)
+            else -> if (n == 1) "Un'app resta senza $vpn" else "$n app restano senza $vpn"
         }
     }
+
+    /** What the choice of the apps is about: "VPN" for both. */
+    private fun vpnOf(which: Vpn.AppsFor) = when (which) {
+        Vpn.AppsFor.BOTH -> "VPN"
+        Vpn.AppsFor.TAILSCALE -> "Tailscale"
+        Vpn.AppsFor.INTERNET -> vpnName
+    }
+
+    private fun theVpn(which: Vpn.AppsFor) = if (which == Vpn.AppsFor.BOTH) "la VPN" else vpnOf(which)
 
     private class Choice(val pkg: String, val label: String)
 
@@ -1233,6 +1250,7 @@ class MainActivity : ComponentActivity() {
     private fun ColumnScope.AppsContent() {
         var apps by remember { mutableStateOf<List<Choice>?>(null) }
         var only by remember { mutableStateOf(Vpn.onlyApps) }
+        var which by remember { mutableStateOf(Vpn.appsFor) }
         var chosen by remember { mutableStateOf(Vpn.apps) }
         var query by remember { mutableStateOf("") }
         LaunchedEffect(Unit) {
@@ -1242,13 +1260,18 @@ class MainActivity : ComponentActivity() {
         }
         @Composable fun Mode() {
             Segmented(
-                !only, "Tutte tranne…" to Icons.Rounded.Block, "Solo queste" to Icons.Rounded.Check,
-                onFirst = { only = false }, onSecond = { only = true },
-            )
-            AnimatedContent(only, label = "mode") { o ->
+                if (only) 1 else 0, "Tutte tranne…" to Icons.Rounded.Block, "Solo queste" to Icons.Rounded.Check,
+            ) { only = it == 1 }
+            Segmented(
+                which.ordinal, "Entrambe" to Icons.Rounded.DoneAll, "Tailscale" to Icons.Rounded.Hub, vpnName to Icons.Rounded.Shield,
+            ) { which = Vpn.AppsFor.entries[it] }
+            AnimatedContent(only to which, label = "mode") { (o, w) ->
                 Hint(
-                    (if (o) "Solo le app che tocchi usano la VPN: le altre vanno dirette" else "Le app che tocchi vanno dirette") +
-                        ", senza $vpnName e senza Tailscale. Se non ne scegli nessuna, la VPN vale per tutte.",
+                    (if (o) "Solo le app che tocchi usano ${theVpn(w)}: le altre " else "Le app che tocchi ") + when (w) {
+                        Vpn.AppsFor.BOTH -> "vanno dirette, senza $vpnName e senza Tailscale."
+                        Vpn.AppsFor.TAILSCALE -> "non vedono la tailnet, ma restano dietro $vpnName."
+                        Vpn.AppsFor.INTERNET -> "vanno su internet dirette, ma vedono la tailnet. Se un'app rifiuta le VPN, scegli Entrambe."
+                    },
                 )
             }
         }
@@ -1269,7 +1292,7 @@ class MainActivity : ComponentActivity() {
                         Spacer(Modifier.width(12.dp))
                         Text(app.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = DF.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         AnimatedVisibility(selected, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
-                            Pill(if (only) "Con VPN" else "Senza VPN", tint)
+                            Pill((if (only) "Con " else "Senza ") + vpnOf(which), tint)
                         }
                     }
                 }
@@ -1280,11 +1303,11 @@ class MainActivity : ComponentActivity() {
             GoldButton(
                 when {
                     n == 0 -> "Usa la VPN con tutte le app"
-                    only -> if (n == 1) "Usa la VPN solo con un'app" else "Usa la VPN solo con $n app"
-                    else -> if (n == 1) "Lascia un'app senza VPN" else "Lascia $n app senza VPN"
+                    only -> "Usa ${theVpn(which)} solo con " + if (n == 1) "un'app" else "$n app"
+                    else -> "Lascia " + (if (n == 1) "un'app" else "$n app") + " senza ${vpnOf(which)}"
                 },
                 Icons.Rounded.Check,
-            ) { work { Vpn.setApps(only, chosen); loadConf(); showApps = false; message = appsText() } }
+            ) { work { Vpn.setApps(only, which, chosen); loadConf(); showApps = false; message = appsText() } }
         }
 
         val list = apps

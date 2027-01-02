@@ -106,6 +106,9 @@ type backend struct {
 	// surf is the Surfshark tunnel sharing the VPN with Tailscale, nil when off.
 	surf atomic.Pointer[surfshark]
 
+	// split is set while both VPNs are on and some apps use only one of them.
+	split atomic.Pointer[appSplit]
+
 	logIDPublic logid.PublicID
 	logger      *logtail.Logger
 

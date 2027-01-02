@@ -83,18 +83,22 @@ object Vpn {
         get() = prefs.getBoolean("restartOnSwitch", false)
         set(v) { prefs.edit().putBoolean("restartOnSwitch", v).apply() }
 
-    /** The apps chosen in "App e VPN": they stay out of the VPN, or with [onlyApps] they alone use it. None chosen = every app uses it. */
+    /** What the choice of the apps is about. */
+    enum class AppsFor { BOTH, TAILSCALE, INTERNET }
+
+    /** The apps chosen in "App e VPN": they stay out of what [appsFor] says, or with [onlyApps] they alone use it. None chosen = every app uses it. */
     val apps: Set<String> get() = prefs.getStringSet("apps", null).orEmpty()
     val onlyApps: Boolean get() = prefs.getBoolean("onlyApps", false)
+    val appsFor: AppsFor get() = AppsFor.entries.find { it.name == prefs.getString("appsFor", null) } ?: AppsFor.BOTH
 
-    /** Whether the VPN, when on, carries this app's traffic. */
-    fun covers(pkg: String?) = apps.isEmpty() || (pkg in apps) == onlyApps
+    /** Whether Surfshark or Proton VPN, when on, carries this app's traffic. */
+    fun covers(pkg: String?) = appsFor == AppsFor.TAILSCALE || apps.isEmpty() || (pkg in apps) == onlyApps
 
-    suspend fun setApps(only: Boolean, apps: Set<String>) = withContext(Dispatchers.IO) {
+    suspend fun setApps(only: Boolean, appsFor: AppsFor, apps: Set<String>) = withContext(Dispatchers.IO) {
         val on = state.value.surfshark
         // said off until the new choice is in force, so D Vision never goes out in the clear
         state.update { it.copy(surfshark = false) }
-        prefs.edit().putBoolean("onlyApps", only).putStringSet("apps", apps).apply()
+        prefs.edit().putBoolean("onlyApps", only).putString("appsFor", appsFor.name).putStringSet("apps", apps).apply()
         try {
             // Android takes the apps only when the VPN is built: build it again
             if (on) surfshark(true) else if (state.value.service) Libtailscale.setSurfshark("")

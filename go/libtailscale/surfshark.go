@@ -24,7 +24,11 @@ import (
 	"github.com/tailscale/wireguard-go/conn"
 	"github.com/tailscale/wireguard-go/device"
 	"github.com/tailscale/wireguard-go/tun"
+	"tailscale.com/net/netns"
+	"tailscale.com/types/ipproto"
 
+	"vuppienne/approute"
+	"vuppienne/direct"
 	"vuppienne/snat"
 	"vuppienne/surfconf"
 )
@@ -66,6 +70,7 @@ func (b *backend) setSurfshark(text string) error {
 	if old := b.surf.Swap(nil); old != nil {
 		old.dev.Close()
 	}
+	b.splitApps(false) // the choice of the apps may have changed: updateTUN reads it again
 	if text == "" {
 		return nil
 	}
@@ -149,14 +154,19 @@ type nat struct{ tailscale, surfshark netip.Addr }
 
 var surfNAT atomic.Pointer[nat]
 
-func toTailscale(pkt []byte) bool {
-	var dst netip.Addr
+// dstOf returns a packet's destination, invalid if it has none.
+func dstOf(pkt []byte) netip.Addr {
 	switch {
 	case len(pkt) >= 20 && pkt[0]>>4 == 4:
-		dst = netip.AddrFrom4([4]byte(pkt[16:20]))
+		return netip.AddrFrom4([4]byte(pkt[16:20]))
 	case len(pkt) >= 40 && pkt[0]>>4 == 6:
-		dst = netip.AddrFrom16([16]byte(pkt[24:40]))
-	default:
+		return netip.AddrFrom16([16]byte(pkt[24:40]))
+	}
+	return netip.Addr{}
+}
+
+func toTailscale(dst netip.Addr) bool {
+	if !dst.IsValid() {
 		return true
 	}
 	if routes := tailscaleRoutes.Load(); routes != nil {
@@ -169,23 +179,85 @@ func toTailscale(pkt []byte) bool {
 	return false
 }
 
+// appSplit sorts the packets of the apps that use only one of the two VPNs.
+type appSplit struct {
+	apps   *approute.Table
+	direct *direct.Forwarder
+}
+
+// splitApps turns the sorting by app on or off; on again, it goes on as it was.
+func (b *backend) splitApps(on bool) error {
+	if on == (b.split.Load() != nil) {
+		return nil
+	}
+	if !on {
+		b.split.Swap(nil).direct.Close()
+		return nil
+	}
+	service := vpnService.service
+	owner := approute.ProcOwner
+	if sdk, err := b.appCtx.GetSDKInt(); err == nil && sdk >= 29 {
+		owner = func(proto ipproto.Proto, src, dst netip.AddrPort) int {
+			return int(service.ConnectionOwner(int32(proto), src.Addr().String(), int32(src.Port()), dst.Addr().String(), int32(dst.Port())))
+		}
+	}
+	// its sockets are protected, like Tailscale's own
+	d, err := direct.New(defaultMTU, netns.NewDialer(log.Printf, b.netMon).DialContext, func(pkt []byte) {
+		directIn.Add(1)
+		b.devices.Write([][]byte{pkt}, 0)
+	})
+	if err != nil {
+		return err
+	}
+	b.split.Store(&appSplit{
+		apps:   approute.New(owner, func(uid int) int { return int(service.AppVPNs(int32(uid))) }),
+		direct: d,
+	})
+	return nil
+}
+
+type path int
+
+const (
+	viaTailscale path = iota
+	viaSurfshark
+	viaDirect
+)
+
+// pathOf says where a packet goes while Surfshark is on. An app kept out of one VPN
+// gets the path it would have if that VPN were off.
+func pathOf(pkt []byte, apps *approute.Table) path {
+	dst, vpns := dstOf(pkt), approute.Both
+	if apps != nil {
+		vpns = apps.VPNs(pkt)
+	}
+	tailnet := toTailscale(dst)
+	switch {
+	case tailnet && vpns&approute.Tailscale != 0:
+		return viaTailscale
+	case vpns&approute.Internet == 0, tailnet && isLAN(dst): // a home network that is also a subnet route
+		return viaDirect
+	}
+	return viaSurfshark
+}
+
 // splitTUN is the device the Tailscale engine reads: it keeps only packets for
-// Tailscale and diverts the rest to Surfshark while Surfshark is on.
+// Tailscale and diverts the rest while Surfshark is on.
 type splitTUN struct {
 	*multiTUN
 	b *backend
 }
 
 // Packet counts for the diagnostics log.
-var tailnetOut, tailnetIn, surfOut, surfIn atomic.Uint64
+var tailnetOut, tailnetIn, surfOut, surfIn, directOut, directIn atomic.Uint64
 
 func init() {
 	go func() {
-		var last [4]uint64
+		var last [6]uint64
 		for range time.Tick(30 * time.Second) {
-			now := [4]uint64{tailnetOut.Load(), tailnetIn.Load(), surfOut.Load(), surfIn.Load()}
+			now := [6]uint64{tailnetOut.Load(), tailnetIn.Load(), surfOut.Load(), surfIn.Load(), directOut.Load(), directIn.Load()}
 			if now != last {
-				log.Printf("vuppienne: packets tailnet out=%d in=%d, surfshark out=%d in=%d", now[0], now[1], now[2], now[3])
+				log.Printf("vuppienne: packets tailnet out=%d in=%d, surfshark out=%d in=%d, direct out=%d in=%d", now[0], now[1], now[2], now[3], now[4], now[5])
 				last = now
 			}
 		}
@@ -204,16 +276,25 @@ func (s *splitTUN) Read(slab []byte, packets []tun.ReadPacket) (int, error) {
 		if surf == nil {
 			return n, err
 		}
+		var apps *approute.Table
+		split := s.b.split.Load()
+		if split != nil {
+			apps = split.apps
+		}
 		kept := 0
 		for _, p := range packets[:n] {
 			pkt := slab[p.Offset : p.Offset+p.Size]
-			if toTailscale(pkt) {
+			switch pathOf(pkt, apps) {
+			case viaTailscale:
 				packets[kept] = p
 				kept++
 				tailnetOut.Add(1)
-			} else {
+			case viaSurfshark:
 				surf.tun.inject(pkt)
 				surfOut.Add(1)
+			case viaDirect:
+				split.direct.Inject(pkt)
+				directOut.Add(1)
 			}
 		}
 		if kept > 0 || err != nil {

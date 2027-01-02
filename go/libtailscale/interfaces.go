@@ -96,8 +96,18 @@ type IPNService interface {
 	Protect(fd int32) bool
 
 	// NewBuilder creates a new VPNServiceBuilder in preparation for starting
-	// the Android VPN.
-	NewBuilder() VPNServiceBuilder
+	// the Android VPN, which will carry Tailscale, the internet VPN or both.
+	NewBuilder(tailscale, internet bool) VPNServiceBuilder
+
+	// SplitsApps reports whether some apps use only one of the two VPNs.
+	SplitsApps() bool
+
+	// AppVPNs returns which VPNs the app with this uid uses, as approute's bits.
+	AppVPNs(uid int32) int32
+
+	// ConnectionOwner returns the uid of the app behind a connection, or -1.
+	// It needs Android 10.
+	ConnectionOwner(protocol int32, src string, srcPort int32, dst string, dstPort int32) int32
 
 	Close()
 

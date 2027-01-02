@@ -94,7 +94,11 @@ func (b *backend) updateTUN(rcfg *router.Config, dcfg *dns.OSConfig) error {
 		return nil
 	}
 
-	builder := vpnService.service.NewBuilder()
+	tailscaleOn := len(rcfg.LocalAddrs) > 0
+	builder := vpnService.service.NewBuilder(tailscaleOn, surf != nil)
+	if err := b.splitApps(tailscaleOn && surf != nil && vpnService.service.SplitsApps()); err != nil {
+		return err
+	}
 	b.logger.Logf("updateTUN: got new builder")
 
 	if err := builder.SetMTU(defaultMTU); err != nil {
@@ -344,6 +348,15 @@ var lanRanges = []netip.Prefix{
 	netip.MustParsePrefix("192.168.0.0/16"),
 	netip.MustParsePrefix("169.254.0.0/16"),
 	netip.MustParsePrefix("fe80::/10"),
+}
+
+func isLAN(a netip.Addr) bool {
+	for _, p := range lanRanges {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
 }
 
 func overlapsAny(p netip.Prefix, list []netip.Prefix) bool {
