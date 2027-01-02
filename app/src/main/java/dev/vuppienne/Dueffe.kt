@@ -1,5 +1,6 @@
 package dev.vuppienne
 
+import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -67,7 +68,9 @@ object Motion {
 
 @OptIn(ExperimentalTextApi::class)
 private fun variable(id: Int, vararg weights: Int) = FontFamily(
-    weights.map { Font(id, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))) },
+    // before Android 8 variable fonts stay at their default weight: declare only that, so Compose draws the bold itself
+    if (Build.VERSION.SDK_INT < 26) listOf(Font(id))
+    else weights.map { Font(id, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))) },
 )
 
 private val Display = variable(R.font.bricolage, 600, 700)

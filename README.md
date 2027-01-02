@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/carellice/Vuppienne?label=download&style=flat-square" alt="Ultima release"></a>
-  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+">
+  <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 7.0+">
   <img src="https://img.shields.io/badge/Android%20TV-s%C3%AC-3DDC84?style=flat-square&logo=androidtv&logoColor=white" alt="Android TV">
   <img src="https://img.shields.io/badge/Windows-10%2B-0078D4?style=flat-square&logo=windows&logoColor=white" alt="Windows 10+">
 </p>
@@ -77,7 +77,7 @@ Se passando dal Wi-Fi ai dati mobili (o al contrario) internet si ferma finché 
 
 Scarica dall'[ultima release](../../releases/latest):
 
-- **Android / Android TV:** `Vuppienne.apk` (Android 8.0 o più recente). Sulla TV installalo con un file manager o con `adb install Vuppienne.apk`.
+- **Android / Android TV:** `Vuppienne.apk` (Android 7.0 o più recente, Fire TV da Fire OS 6). Sulla TV installalo con un file manager o con `adb install Vuppienne.apk`.
 - **Windows:** `Vuppienne-Windows.zip`, estrai e avvia `Vuppienne.exe`. Servono [Tailscale](https://tailscale.com/download/windows) e [WireGuard per Windows](https://www.wireguard.com/install/); l'app chiede i permessi di amministratore all'avvio.
 
 ## Aggiornare

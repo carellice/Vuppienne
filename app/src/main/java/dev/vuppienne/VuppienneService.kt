@@ -31,8 +31,10 @@ class VuppienneService : VpnService(), libtailscale.IPNService {
 
     override fun onCreate() {
         super.onCreate()
-        notificationManager().createNotificationChannel(NotificationChannel(CHANNEL, "Stato VPN", NotificationManager.IMPORTANCE_LOW))
-        notificationManager().createNotificationChannel(NotificationChannel(SWITCH_CHANNEL, "Cambio di rete", NotificationManager.IMPORTANCE_DEFAULT))
+        if (Build.VERSION.SDK_INT >= 26) {
+            notificationManager().createNotificationChannel(NotificationChannel(CHANNEL, "Stato VPN", NotificationManager.IMPORTANCE_LOW))
+            notificationManager().createNotificationChannel(NotificationChannel(SWITCH_CHANNEL, "Cambio di rete", NotificationManager.IMPORTANCE_DEFAULT))
+        }
         NetworkChangeCallback.listener = { network -> setUnderlyingNetworks(network?.let { arrayOf(it) }) }
         NetworkChangeCallback.onSwitch = ::networkSwitched
     }

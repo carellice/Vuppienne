@@ -6,6 +6,7 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.Build
 import libtailscale.Libtailscale
 
 /** Tells the Go engine which physical network to use and which DNS servers it has. */
@@ -29,7 +30,11 @@ object NetworkChangeCallback {
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
         cm.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = update { networks[network] = Info() }
+            // before Android 8 the details do not follow on their own: read them here
+            override fun onAvailable(network: Network) = update {
+                networks[network] = if (Build.VERSION.SDK_INT >= 26) Info()
+                else Info(cm.getNetworkCapabilities(network), cm.getLinkProperties(network))
+            }
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
                 update { networks[network]?.caps = caps }
             override fun onLinkPropertiesChanged(network: Network, props: LinkProperties) =

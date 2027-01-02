@@ -177,7 +177,9 @@ class MainActivity : ComponentActivity() {
     private var sendTo by mutableStateOf<String?>(null)
     /** [sendTo] is D Net on a Windows PC, not on a TV. */
     private var sendToPc by mutableStateOf(false)
-    private val isTv by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
+    private val isTv by lazy {
+        packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) || packageManager.hasSystemFeature("amazon.hardware.fire_tv")
+    }
 
     private var consent: CompletableDeferred<Boolean>? = null
     private val askVpn = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {

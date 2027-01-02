@@ -9,7 +9,7 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "dev.vuppienne"
-        minSdk = 26
+        minSdk = 24
         targetSdk = 36
         versionCode = 24
         versionName = "0.20.0"

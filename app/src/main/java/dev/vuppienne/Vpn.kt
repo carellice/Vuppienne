@@ -2,6 +2,7 @@ package dev.vuppienne
 
 import android.content.Context
 import android.content.Intent
+import androidx.core.content.ContextCompat
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -153,7 +154,7 @@ object Vpn {
     private suspend fun ensureService(context: Context) {
         if (state.value.service) return
         val wait = CompletableDeferred<Unit>().also { ready = it }
-        context.startForegroundService(Intent(context, VuppienneService::class.java))
+        ContextCompat.startForegroundService(context, Intent(context, VuppienneService::class.java))
         withTimeoutOrNull(20_000) { wait.await() } ?: throw Exception("La VPN non è partita")
     }
 
